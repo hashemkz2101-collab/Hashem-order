@@ -123,7 +123,9 @@ class PartDesign {
     this.neckDepth = 0,
     List<PlacedItem>? items,
     this.note = '',
-  }) : items = items ?? [];
+    Map<String, dynamic>? auto,
+  })  : items = items ?? [],
+        auto = auto ?? {};
 
   factory PartDesign.blank(PartKind k) {
     final p = PartDesign(kind: k, width: k.defaultWidth, height: k.defaultHeight);
@@ -148,6 +150,9 @@ class PartDesign {
   double neckDepth;
   final List<PlacedItem> items;
   String note;
+
+  /// تنظیمات آخرین چیدمان خودکار این بخش (کدهای باند، فاصله‌ها، اندازهٔ جیگ)
+  Map<String, dynamic> auto;
 
   bool get hasPendol => kind == PartKind.front && pendolWidth > 0 && pendolHeight > 0;
   bool get hasNeck => (kind == PartKind.front || kind == PartKind.back) && neckWidth > 0 && neckDepth > 0;
@@ -179,6 +184,7 @@ class PartDesign {
         'neckDepth': neckDepth,
         'items': items.map((e) => e.toJson()).toList(),
         'note': note,
+        'auto': auto,
       };
 
   factory PartDesign.fromJson(Map<String, dynamic> j) {
@@ -195,6 +201,7 @@ class PartDesign {
           .map((e) => PlacedItem.fromJson(Map<String, dynamic>.from(e as Map)))
           .toList(),
       note: _s(j['note']),
+      auto: j['auto'] is Map ? Map<String, dynamic>.from(j['auto'] as Map) : null,
     );
   }
 }

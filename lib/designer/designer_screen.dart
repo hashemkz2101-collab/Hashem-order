@@ -8,6 +8,7 @@ import '../widgets/ui.dart';
 import 'asset_library.dart';
 import 'design_models.dart';
 import 'folders_dialog.dart';
+import 'front_auto_layout.dart';
 import 'part_canvas.dart';
 import 'print_export.dart';
 import 'tool_dialogs.dart';
@@ -223,6 +224,18 @@ class _DesignerScreenState extends State<DesignerScreen> {
     _changed();
   }
 
+  Future<void> _autoFront() async {
+    final items = await showFrontAutoLayoutDialog(context, _assets!, part);
+    if (items == null || !mounted) return;
+    part.items.removeWhere((e) => e.group.startsWith(autoGroupPrefix));
+    part.items.addAll(items);
+    await _assets!.preload(items);
+    if (!mounted) return;
+    setState(() => _selected = {});
+    _changed();
+    showMessage(context, '${faDigits(items.length)} ابزار به‌صورت خودکار چیده شد.');
+  }
+
   List<PlacedItem> get _sel => part.items.where((e) => _selected.contains(e.id)).toList();
 
   void _mirror() {
@@ -376,6 +389,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
           child: Wrap(spacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
             FilledButton.tonalIcon(onPressed: _addTool, icon: const Icon(Icons.add), label: const Text('افزودن ابزار')),
             FilledButton.tonalIcon(onPressed: _addRow, icon: const Icon(Icons.more_horiz), label: const Text('ردیف ابزار')),
+            if (_kind == PartKind.front)
+              FilledButton.tonalIcon(
+                  onPressed: _autoFront, icon: const Icon(Icons.auto_awesome), label: const Text('چیدمان خودکار جیگ')),
             const SizedBox(width: 8),
             _iconBtn(Icons.flip, 'قرینه (کپی در سمت دیگر)', _selected.isEmpty ? null : _mirror),
             _iconBtn(Icons.copy, 'تکثیر', _selected.isEmpty ? null : _duplicate),
