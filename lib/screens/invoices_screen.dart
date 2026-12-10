@@ -51,7 +51,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       return;
     }
     final ok = await confirm(context, 'ویرایش فاکتور',
-        'فاکتور ⁦${faDigits(inv.invoiceNo)}⁩ برای ویرایش باز شود؟',
+        'فاکتور \u2066${faDigits(inv.invoiceNo)}\u2069 برای ویرایش باز شود؟',
         ok: 'باز کردن');
     if (ok) await widget.onOpen(inv);
   }

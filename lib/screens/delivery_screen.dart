@@ -260,7 +260,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       child: InkWell(
         onTap: full
             ? () {
-                _code.text = garment!;
+                _code.text = garment;
                 _find(garment);
               }
             : null,
