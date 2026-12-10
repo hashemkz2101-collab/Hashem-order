@@ -5,6 +5,8 @@ import '../core/format.dart';
 import '../models/models.dart';
 import '../widgets/ui.dart';
 import '../data/catalog.dart';
+import '../designer/design_models.dart';
+import '../designer/designer_screen.dart';
 import 'garment_dialog.dart';
 
 /// ثبت سفارش: مشتری، لباس‌ها، تخفیف و پرداخت
@@ -32,6 +34,7 @@ class _OrderScreenState extends State<OrderScreen> {
   bool _dirty = false;
 
   Catalog? _catalog;
+  Map<String, String> _designs = {};
 
   @override
   void initState() {
@@ -45,7 +48,28 @@ class _OrderScreenState extends State<OrderScreen> {
     _loadCatalog();
   }
 
+  Future<void> _loadDesigns() async {
+    final m = await widget.state.db.designStatuses(_inv.id);
+    if (mounted) setState(() => _designs = m);
+  }
+
+  Future<void> _openDesigner(Garment g) async {
+    if (_inv.isDraft || g.code.isEmpty) {
+      showMessage(context, 'ابتدا فاکتور را ثبت دائم کنید تا لباس شماره بگیرد.', error: true);
+      return;
+    }
+    if (_dirty) {
+      showMessage(context, 'ابتدا تغییرات فاکتور را ثبت کنید.', error: true);
+      return;
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => DesignerScreen(state: widget.state, invoice: _inv, garment: g),
+    ));
+    _loadDesigns();
+  }
+
   Future<void> _loadCatalog() async {
+    _loadDesigns();
     final c = await Catalog.load(widget.state.db);
     if (!mounted) return;
     setState(() {
@@ -330,6 +354,13 @@ class _OrderScreenState extends State<OrderScreen> {
           Text(money(g.total), style: const TextStyle(fontWeight: FontWeight.bold)),
           if (editable)
             IconButton(tooltip: 'ویرایش', icon: const Icon(Icons.edit), onPressed: () => _editGarment(g)),
+          if (g.status != GarmentStatus.returned)
+            TextButton.icon(
+              onPressed: () => _openDesigner(g),
+              icon: Icon(Icons.brush_outlined,
+                  color: _designs[g.id] == DesignStatus.approved ? Colors.green.shade700 : null),
+              label: Text(_designs[g.id] == null ? 'طراحی' : DesignStatus.label(_designs[g.id]!)),
+            ),
           if (g.status == GarmentStatus.registered)
             IconButton(
                 tooltip: 'حذف', icon: const Icon(Icons.delete_outline), onPressed: () => _removeGarment(g)),

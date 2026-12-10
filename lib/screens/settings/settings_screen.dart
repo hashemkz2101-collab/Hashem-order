@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
+import '../../designer/folders_dialog.dart';
 import 'backup_tab.dart';
 import 'basics_tabs.dart';
 import 'branch_tab.dart';
@@ -15,7 +16,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 7,
+      length: 8,
       child: Column(children: [
         const TabBar(isScrollable: true, tabs: [
           Tab(text: 'شعبه و قیمت‌ها'),
@@ -24,6 +25,7 @@ class SettingsScreen extends StatelessWidget {
           Tab(text: 'حساب‌ها'),
           Tab(text: 'نیروها'),
           Tab(text: 'کاربران'),
+          Tab(text: 'پوشه‌های طراحی'),
           Tab(text: 'پشتیبان'),
         ]),
         Expanded(
@@ -34,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
             AccountsTab(state: state),
             WorkersTab(state: state),
             UsersTab(state: state),
+            SingleChildScrollView(padding: const EdgeInsets.all(16), child: FoldersPanel(db: state.db)),
             BackupTab(state: state),
           ]),
         ),

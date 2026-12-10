@@ -24,7 +24,7 @@ class LocalDatabase {
   final Database db;
   final String path;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
 
   static Future<LocalDatabase> open() async {
     sqfliteFfiInit();
@@ -40,10 +40,25 @@ class LocalDatabase {
           await d.execute('PRAGMA foreign_keys = ON');
           await d.rawQuery('PRAGMA busy_timeout = 8000');
         },
-        onCreate: (d, v) async => _createSchema(d),
+        onCreate: (d, v) async {
+          await _createSchema(d);
+          await _createDesignerSchema(d);
+        },
+        onUpgrade: (d, from, to) async {
+          if (from < 2) await _createDesignerSchema(d);
+        },
       ),
     );
     return LocalDatabase._(db, path);
+  }
+
+  /// جدول‌های بوم طراحی (نسخهٔ ۲)
+  static Future<void> _createDesignerSchema(Database d) async {
+    await d.execute('''CREATE TABLE IF NOT EXISTS designs (
+      garment_id TEXT PRIMARY KEY, invoice_id TEXT NOT NULL, garment_code TEXT NOT NULL,
+      status TEXT NOT NULL, json TEXT NOT NULL, updated_at TEXT NOT NULL)''');
+    await d.execute('CREATE INDEX IF NOT EXISTS designs_invoice ON designs(invoice_id)');
+    await d.execute('CREATE TABLE IF NOT EXISTS workstation_folders (name TEXT PRIMARY KEY, path TEXT NOT NULL)');
   }
 
   static Future<void> _createSchema(Database d) async {
@@ -643,6 +658,54 @@ class LocalDatabase {
     };
   }
 
+  // ---------------------------------------------------------------- طراحی
+  Future<Map<String, String>> workstationFolders() async {
+    final rows = await db.query('workstation_folders');
+    return {for (final r in rows) r['name'] as String: r['path'] as String};
+  }
+
+  Future<void> saveWorkstationFolder(String name, String path) async {
+    if (path.isEmpty) {
+      await db.delete('workstation_folders', where: 'name=?', whereArgs: [name]);
+    } else {
+      await db.insert('workstation_folders', {'name': name, 'path': path},
+          conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+  }
+
+  /// متن JSON طرح یک لباس، یا null اگر هنوز طراحی نشده
+  Future<String?> loadDesignJson(String garmentId) async {
+    final rows = await db.query('designs', columns: ['json'], where: 'garment_id=?', whereArgs: [garmentId]);
+    return rows.isEmpty ? null : rows.first['json'] as String;
+  }
+
+  Future<void> saveDesignJson({
+    required String garmentId,
+    required String invoiceId,
+    required String garmentCode,
+    required String status,
+    required String json,
+  }) async {
+    await db.insert(
+      'designs',
+      {
+        'garment_id': garmentId,
+        'invoice_id': invoiceId,
+        'garment_code': garmentCode,
+        'status': status,
+        'json': json,
+        'updated_at': nowIso(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// وضعیت طرح لباس‌های یک فاکتور: garmentId → status
+  Future<Map<String, String>> designStatuses(String invoiceId) async {
+    final rows = await db.query('designs', columns: ['garment_id', 'status'], where: 'invoice_id=?', whereArgs: [invoiceId]);
+    return {for (final r in rows) r['garment_id'] as String: r['status'] as String};
+  }
+
   // ---------------------------------------------------------------- پشتیبان
   static const _backupTables = [
     'settings',
@@ -658,6 +721,7 @@ class LocalDatabase {
     'receipts',
     'shelf_occupancy',
     'small_works',
+    'designs',
   ];
 
   Future<String> exportBackup() async {
@@ -692,7 +756,7 @@ class LocalDatabase {
     await db.transaction((tx) async {
       for (final t in _backupTables) {
         await tx.delete(t);
-        final rows = (tables[t] as List?) ?? const [];
+        final rows = (tables[t] as List?) ?? const []; // پشتیبان قدیمی ممکن است جدول طرح نداشته باشد
         for (final r in rows) {
           await tx.insert(t, Map<String, Object?>.from(r as Map));
         }
