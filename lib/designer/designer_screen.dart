@@ -6,6 +6,7 @@ import '../core/format.dart';
 import '../models/models.dart';
 import '../widgets/ui.dart';
 import 'asset_library.dart';
+import 'back_auto_layout.dart';
 import 'design_models.dart';
 import 'folders_dialog.dart';
 import 'front_auto_layout.dart';
@@ -224,8 +225,12 @@ class _DesignerScreenState extends State<DesignerScreen> {
     _changed();
   }
 
-  Future<void> _autoFront() async {
-    final items = await showFrontAutoLayoutDialog(context, _assets!, part);
+  Future<void> _autoFront() => _applyAuto(showFrontAutoLayoutDialog(context, _assets!, part));
+
+  Future<void> _autoBack() => _applyAuto(showBackAutoLayoutDialog(context, _assets!, part));
+
+  Future<void> _applyAuto(Future<List<PlacedItem>?> dialog) async {
+    final items = await dialog;
     if (items == null || !mounted) return;
     part.items.removeWhere((e) => e.group.startsWith(autoGroupPrefix));
     part.items.addAll(items);
@@ -392,6 +397,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
             if (_kind == PartKind.front)
               FilledButton.tonalIcon(
                   onPressed: _autoFront, icon: const Icon(Icons.auto_awesome), label: const Text('چیدمان خودکار جیگ')),
+            if (_kind == PartKind.back)
+              FilledButton.tonalIcon(
+                  onPressed: _autoBack, icon: const Icon(Icons.auto_awesome), label: const Text('رکب، دامن و یقه پشت')),
             const SizedBox(width: 8),
             _iconBtn(Icons.flip, 'قرینه (کپی در سمت دیگر)', _selected.isEmpty ? null : _mirror),
             _iconBtn(Icons.copy, 'تکثیر', _selected.isEmpty ? null : _duplicate),
