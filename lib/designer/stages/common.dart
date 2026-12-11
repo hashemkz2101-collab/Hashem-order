@@ -1,0 +1,480 @@
+// ویجت‌های مشترک ویرایشگرهای مراحل طراحی
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/format.dart';
+import '../design_models.dart';
+
+String fmtNum(double v) {
+  if (v == v.roundToDouble()) return v.toStringAsFixed(0);
+  return v.toStringAsFixed(1);
+}
+
+/// فیلد عددی که با تغییر مقدار بیرونی هم به‌روز می‌شود
+class NumField extends StatefulWidget {
+  const NumField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.suffix,
+    this.enabled = true,
+    this.width = 110,
+    this.allowNegative = false,
+    this.step,
+  });
+
+  final String label;
+  final double value;
+  final ValueChanged<double> onChanged;
+  final String? suffix;
+  final bool enabled;
+  final double width;
+  final bool allowNegative;
+
+  /// اگر داده شود دکمه‌های − و + (تنظیم دستی) کنار فیلد می‌آید
+  final double? step;
+
+  @override
+  State<NumField> createState() => _NumFieldState();
+}
+
+class _NumFieldState extends State<NumField> {
+  late final TextEditingController _c = TextEditingController(text: fmtNum(widget.value));
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(NumField old) {
+    super.didUpdateWidget(old);
+    final cur = double.tryParse(enDigits(_c.text));
+    if (!_focus.hasFocus && cur != widget.value) _c.text = fmtNum(widget.value);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _bump(double d) {
+    final v = widget.value + d;
+    if (!widget.allowNegative && v < 0) return;
+    _c.text = fmtNum(v);
+    widget.onChanged(v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final field = SizedBox(
+      width: widget.width,
+      child: TextField(
+        controller: _c,
+        focusNode: _focus,
+        enabled: widget.enabled,
+        textDirection: TextDirection.ltr,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩.\-]'))],
+        decoration: InputDecoration(labelText: widget.label, suffixText: widget.suffix, isDense: true),
+        onChanged: (t) {
+          final v = double.tryParse(enDigits(t));
+          if (v == null) return;
+          if (!widget.allowNegative && v < 0) return;
+          widget.onChanged(v);
+        },
+      ),
+    );
+    final step = widget.step;
+    if (step == null) return field;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      field,
+      IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'کم کردن',
+          onPressed: widget.enabled ? () => _bump(-step) : null,
+          icon: const Icon(Icons.remove, size: 18)),
+      IconButton(
+          visualDensity: VisualDensity.compact,
+          tooltip: 'زیاد کردن',
+          onPressed: widget.enabled ? () => _bump(step) : null,
+          icon: const Icon(Icons.add, size: 18)),
+    ]);
+  }
+}
+
+/// فیلد متنی که با تغییر مقدار بیرونی هم به‌روز می‌شود
+class TextValueField extends StatefulWidget {
+  const TextValueField({
+    super.key,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.width,
+    this.enabled = true,
+    this.ltr = true,
+    this.maxLines = 1,
+  });
+
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+  final double? width;
+  final bool enabled;
+  final bool ltr;
+  final int maxLines;
+
+  @override
+  State<TextValueField> createState() => _TextValueFieldState();
+}
+
+class _TextValueFieldState extends State<TextValueField> {
+  late final TextEditingController _c = TextEditingController(text: widget.value);
+  final _focus = FocusNode();
+
+  @override
+  void didUpdateWidget(TextValueField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && _c.text != widget.value) _c.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = TextField(
+      controller: _c,
+      focusNode: _focus,
+      enabled: widget.enabled,
+      maxLines: widget.maxLines,
+      textDirection: widget.ltr ? TextDirection.ltr : TextDirection.rtl,
+      decoration: InputDecoration(labelText: widget.label, isDense: true),
+      onChanged: (t) => widget.onChanged(widget.ltr ? enDigits(t).trim() : t),
+    );
+    return widget.width == null ? f : SizedBox(width: widget.width, child: f);
+  }
+}
+
+class StageSection extends StatelessWidget {
+  const StageSection({super.key, required this.title, required this.children, this.actions = const []});
+  final String title;
+  final List<Widget> children;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
+            ...actions,
+          ]),
+          const SizedBox(height: 8),
+          ...children,
+        ]),
+      ),
+    );
+  }
+}
+
+Widget wrapFields(List<Widget> children) => Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: children);
+
+/// ویرایشگر ردیف‌های ابزار. ترتیب فهرست از بالا به پایین = ترتیب ورود (روی بوم اولین ردیف پایین‌ترین است)
+class RowsEditor extends StatelessWidget {
+  const RowsEditor({
+    super.key,
+    required this.rows,
+    required this.onChanged,
+    this.advanced = false,
+    this.gapLabel = 'فاصله از قبلی',
+    this.allowCap = true,
+    this.maxRows,
+    this.selectedId = '',
+    this.onSelect,
+    this.showRepeatGap = false,
+  });
+
+  final List<DecorationRow> rows;
+  final VoidCallback onChanged;
+
+  /// تنظیمات تکمیلی: ابزارهای ثابت هم قابل تغییرند
+  final bool advanced;
+  final String gapLabel;
+  final bool allowCap;
+  final int? maxRows;
+  final String selectedId;
+  final ValueChanged<String>? onSelect;
+  final bool showRepeatGap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (var i = 0; i < rows.length; i++) _row(context, i),
+      if (rows.isEmpty)
+        const Padding(padding: EdgeInsets.all(8), child: Text('ابزاری اضافه نشده است.', style: TextStyle(color: Colors.black54))),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          onPressed: maxRows != null && rows.length >= maxRows!
+              ? null
+              : () {
+                  rows.add(DecorationRow());
+                  onChanged();
+                },
+          icon: const Icon(Icons.add),
+          label: Text(maxRows == null ? 'افزودن ابزار' : 'افزودن ابزار (حداکثر ${faDigits(maxRows)})'),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _row(BuildContext context, int i) {
+    final r = rows[i];
+    final locked = r.fixed && !advanced;
+    final selected = r.id == selectedId;
+    return InkWell(
+      onTap: onSelect == null ? null : () => onSelect!(selected ? '' : r.id),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        decoration: BoxDecoration(
+          color: selected ? Colors.orange.shade50 : (r.fixed ? Colors.grey.shade100 : null),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: selected ? Colors.orange : Colors.black12),
+        ),
+        child: Row(children: [
+          SizedBox(width: 22, child: Text(faDigits(i + 1), textAlign: TextAlign.center)),
+          Tooltip(
+            message: r.fixed ? 'ابزار ثابت مدل' : 'ابزار متغیر',
+            child: Icon(r.fixed ? Icons.lock_outline : Icons.edit_outlined, size: 16, color: r.fixed ? Colors.brown : Colors.teal),
+          ),
+          const SizedBox(width: 6),
+          TextValueField(
+            key: ValueKey('code-${r.id}'),
+            label: r.isCap ? 'کد کپ' : 'کد ابزار',
+            value: r.code,
+            width: 90,
+            enabled: !locked,
+            onChanged: (v) {
+              r.code = v;
+              onChanged();
+            },
+          ),
+          const SizedBox(width: 6),
+          NumField(
+            key: ValueKey('gap-${r.id}'),
+            label: gapLabel,
+            suffix: 'mm',
+            value: r.gapMm,
+            allowNegative: true,
+            width: 90,
+            step: 1,
+            onChanged: (v) {
+              r.gapMm = v;
+              onChanged();
+            },
+          ),
+          if (showRepeatGap)
+            NumField(
+              key: ValueKey('rg-${r.id}'),
+              label: 'فاصله تکرار',
+              suffix: 'mm',
+              value: r.repeatGapMm,
+              width: 80,
+              onChanged: (v) {
+                r.repeatGapMm = v;
+                onChanged();
+              },
+            ),
+          const Spacer(),
+          if (allowCap)
+            IconButton(
+              tooltip: r.isCap ? 'کپ (پوشهٔ تپه‌ها) — زدن برای ابزار' : 'ابزار — زدن برای کپ',
+              visualDensity: VisualDensity.compact,
+              onPressed: locked
+                  ? null
+                  : () {
+                      r.kind = r.isCap ? AssetKind.tools : AssetKind.tappe;
+                      onChanged();
+                    },
+              icon: Icon(r.isCap ? Icons.flag : Icons.build_outlined, size: 18),
+            ),
+          IconButton(
+            tooltip: r.enabled ? 'غیرفعال کردن' : 'فعال کردن',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              r.enabled = !r.enabled;
+              onChanged();
+            },
+            icon: Icon(r.enabled ? Icons.visibility : Icons.visibility_off, size: 18),
+          ),
+          IconButton(
+            tooltip: 'بالا',
+            visualDensity: VisualDensity.compact,
+            onPressed: i == 0 || locked
+                ? null
+                : () {
+                    rows.insert(i - 1, rows.removeAt(i));
+                    onChanged();
+                  },
+            icon: const Icon(Icons.arrow_upward, size: 18),
+          ),
+          IconButton(
+            tooltip: 'پایین',
+            visualDensity: VisualDensity.compact,
+            onPressed: i == rows.length - 1 || locked
+                ? null
+                : () {
+                    rows.insert(i + 1, rows.removeAt(i));
+                    onChanged();
+                  },
+            icon: const Icon(Icons.arrow_downward, size: 18),
+          ),
+          IconButton(
+            tooltip: 'حذف',
+            visualDensity: VisualDensity.compact,
+            onPressed: locked
+                ? null
+                : () {
+                    rows.removeAt(i);
+                    onChanged();
+                  },
+            icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class JanTakEditor extends StatelessWidget {
+  const JanTakEditor({super.key, required this.config, required this.onChanged, this.readOnlyCode = false});
+  final JanTakConfig config;
+  final VoidCallback onChanged;
+  final bool readOnlyCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = config;
+    void set(void Function() f) {
+      f();
+      onChanged();
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      wrapFields([
+        TextValueField(
+            key: const ValueKey('jt-code'),
+            label: 'کد جان‌تک',
+            value: c.code,
+            width: 110,
+            enabled: !readOnlyCode,
+            onChanged: (v) => set(() => c.code = v)),
+        SizedBox(
+          width: 170,
+          child: DropdownButtonFormField<JanTakArrangement>(
+            value: c.arrangement,
+            isDense: true,
+            decoration: const InputDecoration(labelText: 'چیدمان'),
+            items: [for (final a in JanTakArrangement.values) DropdownMenuItem(value: a, child: Text(a.label))],
+            onChanged: (v) => set(() => c.arrangement = v ?? c.arrangement),
+          ),
+        ),
+        NumField(
+            label: 'تعداد پایه', value: c.baseCount.toDouble(), width: 90, step: 1,
+            onChanged: (v) => set(() => c.baseCount = v.round().clamp(1, 30))),
+        if (c.arrangement != JanTakArrangement.triangle)
+          NumField(
+              label: 'تعداد ردیف', value: c.rowCount.toDouble(), width: 90, step: 1,
+              onChanged: (v) => set(() => c.rowCount = v.round().clamp(1, 40))),
+        NumField(
+            label: 'فاصله افقی', suffix: 'mm', value: c.horizontalGapMm, allowNegative: true, step: 1,
+            onChanged: (v) => set(() => c.horizontalGapMm = v)),
+        NumField(
+            label: 'فاصله عمودی', suffix: 'mm', value: c.verticalGapMm, allowNegative: true, step: 1,
+            onChanged: (v) => set(() => c.verticalGapMm = v)),
+        NumField(
+            label: 'فاصله از کپ', suffix: 'mm', value: c.initialGapMm, allowNegative: true, step: 1,
+            onChanged: (v) => set(() => c.initialGapMm = v)),
+        NumField(
+            label: 'جابه‌جایی افقی', suffix: 'mm', value: c.offsetXMm, allowNegative: true, step: 5,
+            onChanged: (v) => set(() => c.offsetXMm = v)),
+      ]),
+    ]);
+  }
+}
+
+class VolEditor extends StatelessWidget {
+  const VolEditor({super.key, required this.config, required this.onChanged});
+  final VolConfig config;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = config;
+    void set(void Function() f) {
+      f();
+      onChanged();
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      NumField(
+          label: 'فاصله ول‌ها از کپ', suffix: 'mm', value: c.capGapMm, allowNegative: true, step: 1, width: 130,
+          onChanged: (v) => set(() => c.capGapMm = v)),
+      const SizedBox(height: 8),
+      for (var i = 0; i < c.rows.length; i++)
+        Container(
+          margin: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(6)),
+          child: Row(children: [
+            Expanded(
+              child: wrapFields([
+                Text(i == 0 ? 'ول وسط' : 'ردیف ${faDigits(i + 1)} (دو طرف)'),
+                TextValueField(
+                    key: ValueKey('vc-${c.rows[i].id}'),
+                    label: 'کد ول', value: c.rows[i].code, width: 90,
+                    onChanged: (v) => set(() => c.rows[i].code = v)),
+                if (i > 0)
+                  NumField(
+                      key: ValueKey('vs-${c.rows[i].id}'),
+                      label: 'فاصله افقی', suffix: 'mm', value: c.rows[i].sideGapMm, allowNegative: true, step: 1,
+                      onChanged: (v) => set(() => c.rows[i].sideGapMm = v)),
+                NumField(
+                    key: ValueKey('vf-${c.rows[i].id}'),
+                    label: 'جابه‌جایی عمودی', suffix: 'mm', value: c.rows[i].floorOffsetMm, allowNegative: true, step: 1,
+                    onChanged: (v) => set(() => c.rows[i].floorOffsetMm = v)),
+                NumField(
+                    key: ValueKey('vr-${c.rows[i].id}'),
+                    label: 'تکرار', value: c.rows[i].repeat.toDouble(), width: 70,
+                    onChanged: (v) => set(() => c.rows[i].repeat = v.round().clamp(1, 50))),
+                NumField(
+                    key: ValueKey('vg-${c.rows[i].id}'),
+                    label: 'فاصله تکرار', suffix: 'mm', value: c.rows[i].repeatGapMm, allowNegative: true,
+                    onChanged: (v) => set(() => c.rows[i].repeatGapMm = v)),
+              ]),
+            ),
+            if (i > 0)
+              IconButton(
+                  tooltip: 'حذف ردیف',
+                  onPressed: () => set(() => c.rows.removeAt(i)),
+                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent)),
+          ]),
+        ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+            onPressed: () => set(() => c.rows.add(VolRow(code: c.rows.isEmpty ? '' : c.rows.last.code))),
+            icon: const Icon(Icons.add),
+            label: const Text('افزودن ردیف ول')),
+      ),
+    ]);
+  }
+}

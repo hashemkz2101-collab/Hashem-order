@@ -1,0 +1,182 @@
+// رسم یک CanvasLayout روی بوم (نمایش) یا تصویر (خروجی چاپ)
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'asset_library.dart';
+import 'layout_engine.dart';
+
+class LayoutPainter extends CustomPainter {
+  LayoutPainter({
+    required this.layout,
+    required this.assets,
+    required this.scale,
+    this.selectedTag = '',
+    this.forPrint = false,
+    this.repaintKey = 0,
+  });
+
+  final CanvasLayout layout;
+  final AssetLibrary assets;
+
+  /// پیکسل در هر سانتی‌متر
+  final double scale;
+  final String selectedTag;
+  final bool forPrint;
+  final int repaintKey;
+
+  static final _white = Paint()..color = Colors.white;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(scale);
+    final w = layout.widthCm, h = layout.heightCm;
+    final body = Rect.fromLTWH(0, 0, w, h);
+    canvas.clipRect(body);
+    if (!forPrint) canvas.drawRect(body, Paint()..color = const Color(0xFFF3F1EC));
+
+    for (final f in layout.fills) {
+      _fill(canvas, f);
+    }
+    for (final b in layout.bands) {
+      _band(canvas, b);
+    }
+    for (final s in layout.sprites) {
+      _sprite(canvas, s);
+    }
+    for (final c in layout.cutouts) {
+      canvas.drawPath(c, forPrint ? _white : (Paint()..color = const Color(0xFFDADADA)));
+      if (!forPrint) {
+        canvas.drawPath(c, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 / scale
+          ..color = Colors.black54);
+      }
+    }
+    if (!forPrint) {
+      final g = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1 / scale
+        ..color = Colors.blueGrey;
+      for (final p in layout.guides) {
+        canvas.drawPath(p, g);
+      }
+      canvas.drawRect(body, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 / scale
+        ..color = Colors.black87);
+    }
+    canvas.restore();
+  }
+
+  void _missing(Canvas canvas, Rect r, String code) {
+    canvas.drawRect(r, Paint()..color = const Color(0x33FF5252));
+    canvas.drawRect(r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1 / scale
+      ..color = Colors.redAccent);
+    if (forPrint) return;
+    final tp = TextPainter(
+      text: TextSpan(text: code, style: TextStyle(fontSize: 10 / scale, color: Colors.red.shade900)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    if (tp.width < r.width && tp.height < r.height * 1.5) {
+      tp.paint(canvas, Offset(r.left + 1 / scale, r.top));
+    }
+  }
+
+  void _highlight(Canvas canvas, Rect r, String tag) {
+    if (forPrint || selectedTag.isEmpty || !tag.startsWith(selectedTag)) return;
+    canvas.drawRect(r, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5 / scale
+      ..color = Colors.orange);
+  }
+
+  void _band(Canvas canvas, Band b) {
+    final len = b.length;
+    if (len <= 0 || b.thickness <= 0) return;
+    canvas.save();
+    canvas.translate(b.a.dx, b.a.dy);
+    canvas.rotate(b.angle);
+    final area = Rect.fromLTWH(0, -b.thickness, len, b.thickness);
+    canvas.clipRect(area);
+    canvas.drawRect(area, _white); // زمینهٔ ابزارها سفید است
+    final img = assets.cached(b.kind, b.code);
+    final m = assets.metrics(b.kind, b.code);
+    if (img == null || m == null || m.widthCm <= 0) {
+      _missing(canvas, area, b.code);
+    } else {
+      final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+      final step = m.widthCm + b.repeatGapCm;
+      var x = 0.0;
+      var guard = 0;
+      while (x < len && guard++ < 5000) {
+        final dst = Rect.fromLTWH(x, -b.thickness, m.widthCm, b.thickness);
+        if (b.reversed) {
+          canvas.save();
+          canvas.translate(dst.center.dx, dst.center.dy);
+          canvas.scale(1, -1);
+          canvas.translate(-dst.center.dx, -dst.center.dy);
+          canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+          canvas.restore();
+        } else {
+          canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+        }
+        if (step <= 0) break;
+        x += step;
+      }
+    }
+    _highlight(canvas, area, b.tag);
+    canvas.restore();
+  }
+
+  void _sprite(Canvas canvas, Sprite s) {
+    final img = assets.cached(s.kind, s.code);
+    if (img == null) {
+      _missing(canvas, s.rect, s.code);
+    } else {
+      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), s.rect,
+          Paint()..filterQuality = FilterQuality.medium);
+    }
+    _highlight(canvas, s.rect, s.tag);
+  }
+
+  void _fill(Canvas canvas, Fill f) {
+    final img = assets.cached(f.kind, f.code);
+    final m = assets.metrics(f.kind, f.code);
+    canvas.save();
+    canvas.clipRect(f.rect);
+    canvas.drawRect(f.rect, _white);
+    if (img == null || m == null || m.widthCm <= 0 || m.heightCm <= 0) {
+      _missing(canvas, f.rect, f.code);
+    } else {
+      final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+      // کاشی از وسط بالا
+      final cols = (f.rect.width / m.widthCm).ceil() + 2;
+      final startX = f.rect.center.dx - m.widthCm / 2 - (cols ~/ 2) * m.widthCm;
+      for (var y = f.rect.top; y < f.rect.bottom; y += m.heightCm) {
+        for (var i = 0; i < cols; i++) {
+          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), Paint());
+        }
+      }
+    }
+    canvas.restore();
+    _highlight(canvas, f.rect, f.tag);
+  }
+
+  @override
+  bool shouldRepaint(LayoutPainter old) => true;
+}
+
+/// رندر تصویر با اندازهٔ واقعی (۹۶ DPI) برای چاپ
+Future<ui.Image> renderLayoutImage(CanvasLayout layout, AssetLibrary assets, {double pxPerCm = 37.7953}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  final size = Size(layout.widthCm * pxPerCm, layout.heightCm * pxPerCm);
+  canvas.drawRect(Offset.zero & size, Paint()..color = Colors.white);
+  LayoutPainter(layout: layout, assets: assets, scale: pxPerCm, forPrint: true).paint(canvas, size);
+  final pic = recorder.endRecording();
+  return pic.toImage(size.width.ceil().clamp(1, 20000), size.height.ceil().clamp(1, 20000));
+}

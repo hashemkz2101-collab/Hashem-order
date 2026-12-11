@@ -24,7 +24,7 @@ class LocalDatabase {
   final Database db;
   final String path;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
 
   static Future<LocalDatabase> open() async {
     sqfliteFfiInit();
@@ -43,9 +43,11 @@ class LocalDatabase {
         onCreate: (d, v) async {
           await _createSchema(d);
           await _createDesignerSchema(d);
+          await _createDesignKvSchema(d);
         },
         onUpgrade: (d, from, to) async {
           if (from < 2) await _createDesignerSchema(d);
+          if (from < 3) await _createDesignKvSchema(d);
         },
       ),
     );
@@ -59,6 +61,11 @@ class LocalDatabase {
       status TEXT NOT NULL, json TEXT NOT NULL, updated_at TEXT NOT NULL)''');
     await d.execute('CREATE INDEX IF NOT EXISTS designs_invoice ON designs(invoice_id)');
     await d.execute('CREATE TABLE IF NOT EXISTS workstation_folders (name TEXT PRIMARY KEY, path TEXT NOT NULL)');
+  }
+
+  /// تنظیمات طراحی و تعریف مدل‌های طراحی (نسخهٔ ۳)
+  static Future<void> _createDesignKvSchema(Database d) async {
+    await d.execute('CREATE TABLE IF NOT EXISTS design_kv (key TEXT PRIMARY KEY, json TEXT NOT NULL)');
   }
 
   static Future<void> _createSchema(Database d) async {
@@ -706,6 +713,15 @@ class LocalDatabase {
     return {for (final r in rows) r['garment_id'] as String: r['status'] as String};
   }
 
+  Future<String?> designKv(String key) async {
+    final rows = await db.query('design_kv', columns: ['json'], where: 'key=?', whereArgs: [key]);
+    return rows.isEmpty ? null : rows.first['json'] as String;
+  }
+
+  Future<void> saveDesignKv(String key, String json) async {
+    await db.insert('design_kv', {'key': key, 'json': json}, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
   // ---------------------------------------------------------------- پشتیبان
   static const _backupTables = [
     'settings',
@@ -722,6 +738,7 @@ class LocalDatabase {
     'shelf_occupancy',
     'small_works',
     'designs',
+    'design_kv',
   ];
 
   Future<String> exportBackup() async {

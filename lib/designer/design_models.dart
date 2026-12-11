@@ -1,23 +1,28 @@
-// مدل دادهٔ بوم طراحی. همهٔ اندازه‌ها به سانتی‌متر است.
+// مدل دادهٔ طراحی لباس — ۱۲ مرحله، مطابق منطق برنامهٔ قبلی.
+// همهٔ طول‌ها به سانتی‌متر است مگر نامشان با Mm تمام شود (میلی‌متر).
 import 'dart:convert';
 
 import '../core/format.dart';
 
-double _d(Object? v, [double def = 0]) => v is num ? v.toDouble() : double.tryParse('$v') ?? def;
-String _s(Object? v) => v?.toString() ?? '';
+double dd(Object? v, [double def = 0]) => v is num ? v.toDouble() : double.tryParse('$v') ?? def;
+int ii(Object? v, [int def = 0]) => v is num ? v.toInt() : int.tryParse('$v') ?? def;
+String ss(Object? v) => v?.toString() ?? '';
+bool bb(Object? v, [bool def = false]) => v is bool ? v : (v == null ? def : v == 1 || v == '1' || v == 'true');
+Map<String, dynamic> mm(Object? v) => v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
+List<dynamic> ll(Object? v) => v is List ? v : const [];
 
 /// ۹۶ نقطه در اینچ ← پیکسل در هر سانتی‌متر
-const double pxPerCmAt96Dpi = 96 / 2.54;
+const double pxPerCmAt96Dpi = 37.7953;
 
-/// نوع پوشهٔ تصاویر که کد ابزار از آن خوانده می‌شود
+/// پوشهٔ خروجی چاپ (جدا از پوشه‌های تصاویر)
+const String printOutputFolderKey = 'print_output';
+
+/// نوع پوشهٔ تصاویر
 enum AssetKind {
   tools('tools', 'ابزارها'),
-  tappe('tappe', 'تپه‌ها'),
-  cap('cap', 'کپ‌ها'),
-  flower('flower', 'گل‌ها'),
-  vol('vol', 'ول‌ها'),
+  tappe('tappe', 'تپه‌ها و کپ‌ها'),
   jantak('jantak', 'جان‌تک'),
-  rakab('rakab', 'مدل‌های رکب');
+  vol('vol', 'ول‌ها');
 
   const AssetKind(this.key, this.label);
   final String key;
@@ -26,227 +31,695 @@ enum AssetKind {
   static AssetKind fromKey(String k) => AssetKind.values.firstWhere((e) => e.key == k, orElse: () => AssetKind.tools);
 }
 
-/// پوشهٔ خروجی چاپ (جدا از پوشه‌های تصاویر)
-const String printOutputFolderKey = 'print_output';
+/// مراحل طراحی (ReceptionStage برنامهٔ قبلی)
+enum DesignStage {
+  sizes('اندازه‌ها'),
+  tappe('تپه'),
+  model('مدل'),
+  sleeve('آستین'),
+  pants('شلوار'),
+  jig('جیگ'),
+  trim('رکب و دامن'),
+  pendol('پندول'),
+  back('پشت بدن'),
+  tak('تک'),
+  scarf('روسری'),
+  review('بازبینی نهایی');
 
-/// بخش‌های لباس که هر کدام بوم جداگانه دارند
-enum PartKind {
-  front('front', 'جلو بدن و پندول', 60, 110),
-  back('back', 'پشت بدن', 60, 110),
-  skirt('skirt', 'رکب و دامن', 120, 40),
-  sleeve('sleeve', 'آستین', 30, 60),
-  pants('pants', 'شلوار', 30, 40),
-  tak('tak', 'تک', 30, 30),
-  scarf('scarf', 'روسری', 100, 100),
-  jantak('jantak', 'جان‌تک', 20, 60),
-  vol('vol', 'ول', 100, 10);
-
-  const PartKind(this.key, this.label, this.defaultWidth, this.defaultHeight);
-  final String key;
+  const DesignStage(this.label);
   final String label;
-  final double defaultWidth;
-  final double defaultHeight;
-
-  static PartKind fromKey(String k) => PartKind.values.firstWhere((e) => e.key == k, orElse: () => PartKind.front);
 }
 
-/// یک ابزار/تصویر قرارگرفته روی بوم
-class PlacedItem {
-  PlacedItem({
-    required this.id,
-    required this.code,
-    required this.kind,
-    required this.x,
-    required this.y,
-    required this.widthCm,
-    this.rotation = 0,
-    this.flipX = false,
-    this.group = '',
-  });
+class DesignStatus {
+  static const draft = 'draft';
+  static const approved = 'approved';
+  static String label(String s) => s == approved ? 'تأییدشده' : 'پیش‌نویس';
+}
+
+/// یک ردیف ابزار (DecorationRow)
+class DecorationRow {
+  DecorationRow({
+    String? id,
+    this.code = '',
+    this.kind = AssetKind.tools,
+    this.gapMm = 2,
+    this.repeatGapMm = 0,
+    this.fixed = false,
+    this.enabled = true,
+    this.reversed = false,
+  }) : id = id ?? newId();
 
   final String id;
   String code;
   AssetKind kind;
-  double x; // مرکز، سانتی‌متر از چپ
-  double y; // مرکز، سانتی‌متر از بالا
-  double widthCm;
-  double rotation; // درجه
-  bool flipX;
-  String group; // برای ردیف‌ها و قرینه‌ها
 
-  PlacedItem copyWith({String? id, double? x, double? y, bool? flipX, String? group}) => PlacedItem(
-        id: id ?? this.id,
+  /// فاصله از ابزار قبلی (میلی‌متر؛ منفی = روی ابزار قبلی می‌افتد)
+  double gapMm;
+
+  /// فاصلهٔ اضافه بین تکرارهای افقی تصویر
+  double repeatGapMm;
+
+  /// ابزار ثابت مدل (فقط در «تنظیمات تکمیلی» قابل تغییر)
+  bool fixed;
+  bool enabled;
+  bool reversed;
+
+  bool get isCap => kind == AssetKind.tappe;
+
+  DecorationRow clone({bool keepId = false}) => DecorationRow(
+        id: keepId ? id : null,
         code: code,
         kind: kind,
-        x: x ?? this.x,
-        y: y ?? this.y,
-        widthCm: widthCm,
-        rotation: rotation,
-        flipX: flipX ?? this.flipX,
-        group: group ?? this.group,
+        gapMm: gapMm,
+        repeatGapMm: repeatGapMm,
+        fixed: fixed,
+        enabled: enabled,
+        reversed: reversed,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'code': code,
-        'kind': kind.key,
-        'x': x,
-        'y': y,
-        'w': widthCm,
-        'r': rotation,
-        'f': flipX,
-        'g': group,
+        'source': kind.key,
+        'gapMm': gapMm,
+        'repeatGapMm': repeatGapMm,
+        'fixed': fixed,
+        'enabled': enabled,
+        'reversed': reversed,
       };
 
-  factory PlacedItem.fromJson(Map<String, dynamic> j) => PlacedItem(
-        id: _s(j['id']).isEmpty ? newId() : _s(j['id']),
-        code: _s(j['code']),
-        kind: AssetKind.fromKey(_s(j['kind'])),
-        x: _d(j['x']),
-        y: _d(j['y']),
-        widthCm: _d(j['w'], 5),
-        rotation: _d(j['r']),
-        flipX: j['f'] == true,
-        group: _s(j['g']),
+  factory DecorationRow.fromJson(Map<String, dynamic> j) => DecorationRow(
+        id: ss(j['id']).isEmpty ? null : ss(j['id']),
+        code: ss(j['code']),
+        kind: AssetKind.fromKey(ss(j['source'])),
+        gapMm: dd(j['gapMm'], 2),
+        repeatGapMm: dd(j['repeatGapMm']),
+        fixed: bb(j['fixed']),
+        enabled: bb(j['enabled'], true),
+        reversed: bb(j['reversed']),
+      );
+
+  static List<DecorationRow> listFrom(Object? v) =>
+      ll(v).map((e) => DecorationRow.fromJson(mm(e))).toList();
+}
+
+/// چیدمان جان‌تک
+enum JanTakArrangement {
+  staggered('staggered', 'ردیفی (پلکانی)'),
+  zigzag('zigzag', 'زیگزاگ'),
+  grid('grid', 'شبکه‌ای'),
+  triangle('triangle', 'مثلثی');
+
+  const JanTakArrangement(this.key, this.label);
+  final String key;
+  final String label;
+  static JanTakArrangement fromKey(String k) =>
+      values.firstWhere((e) => e.key == k, orElse: () => JanTakArrangement.triangle);
+}
+
+/// تنظیمات جان‌تک یک بخش
+class JanTakConfig {
+  JanTakConfig({
+    this.enabled = false,
+    this.code = '',
+    this.kind = AssetKind.jantak,
+    this.baseCount = 3,
+    this.rowCount = 3,
+    this.horizontalGapMm = 20,
+    this.verticalGapMm = 20,
+    this.initialGapMm = 20,
+    this.arrangement = JanTakArrangement.triangle,
+    this.offsetXMm = 0,
+  });
+
+  bool enabled;
+  String code;
+  AssetKind kind;
+
+  /// تعداد گل در ردیف اول (پایه)
+  int baseCount;
+
+  /// تعداد ردیف (برای ردیفی/شبکه‌ای/زیگزاگ)
+  int rowCount;
+  double horizontalGapMm;
+  double verticalGapMm;
+
+  /// فاصلهٔ ردیف اول از بالای آخرین ابزار (کپ)
+  double initialGapMm;
+  JanTakArrangement arrangement;
+
+  /// جابه‌جایی افقی دستی کل گروه
+  double offsetXMm;
+
+  JanTakConfig clone() => JanTakConfig.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'code': code,
+        'source': kind.key,
+        'baseCount': baseCount,
+        'rowCount': rowCount,
+        'horizontalGapMm': horizontalGapMm,
+        'verticalGapMm': verticalGapMm,
+        'initialGapMm': initialGapMm,
+        'arrangement': arrangement.key,
+        'offsetXMm': offsetXMm,
+      };
+
+  factory JanTakConfig.fromJson(Map<String, dynamic> j) => JanTakConfig(
+        enabled: bb(j['enabled']),
+        code: ss(j['code']),
+        kind: AssetKind.fromKey(ss(j['source']).isEmpty ? 'jantak' : ss(j['source'])),
+        baseCount: ii(j['baseCount'], 3),
+        rowCount: ii(j['rowCount'], 3),
+        horizontalGapMm: dd(j['horizontalGapMm'], 20),
+        verticalGapMm: dd(j['verticalGapMm'], 20),
+        initialGapMm: dd(j['initialGapMm'], 20),
+        arrangement: JanTakArrangement.fromKey(ss(j['arrangement'])),
+        offsetXMm: dd(j['offsetXMm']),
       );
 }
 
-/// بوم یک بخش از لباس
-class PartDesign {
-  PartDesign({
-    required this.kind,
-    required this.width,
-    required this.height,
-    this.pendolWidth = 0,
-    this.pendolHeight = 0,
-    this.neckWidth = 0,
-    this.neckDepth = 0,
-    List<PlacedItem>? items,
-    this.note = '',
-    Map<String, dynamic>? auto,
-  })  : items = items ?? [],
-        auto = auto ?? {};
+/// یک ردیف ول: ردیف اول ول وسط است؛ هر ردیف بعدی یک ول در دو طرف ردیف قبلی
+class VolRow {
+  VolRow({String? id, this.code = '', this.sideGapMm = 10, this.floorOffsetMm = 0, this.repeat = 1, this.repeatGapMm = 10})
+      : id = id ?? newId();
 
-  factory PartDesign.blank(PartKind k) {
-    final p = PartDesign(kind: k, width: k.defaultWidth, height: k.defaultHeight);
-    if (k == PartKind.front) {
-      p.pendolWidth = 30;
-      p.pendolHeight = 60;
-      p.neckWidth = 16;
-      p.neckDepth = 12;
-    } else if (k == PartKind.back) {
-      p.neckWidth = 16;
-      p.neckDepth = 3;
-    }
-    return p;
-  }
+  final String id;
+  String code;
 
-  final PartKind kind;
-  double width;
-  double height;
-  double pendolWidth; // پندول: مستطیل وسط پایین بدن جلو
-  double pendolHeight;
-  double neckWidth; // دهانهٔ یقه
-  double neckDepth;
-  final List<PlacedItem> items;
-  String note;
+  /// فاصلهٔ افقی از ول ردیف قبلی
+  double sideGapMm;
 
-  /// تنظیمات آخرین چیدمان خودکار این بخش (کدهای باند، فاصله‌ها، اندازهٔ جیگ)
-  Map<String, dynamic> auto;
+  /// جابه‌جایی عمودی اضافه نسبت به پایهٔ ول‌ها
+  double floorOffsetMm;
 
-  bool get hasPendol => kind == PartKind.front && pendolWidth > 0 && pendolHeight > 0;
-  bool get hasNeck => (kind == PartKind.front || kind == PartKind.back) && neckWidth > 0 && neckDepth > 0;
+  /// تعداد تکرار رو به بالا
+  int repeat;
 
-  /// بررسی اندازه‌ها؛ متن خطا یا null
-  String? validate() {
-    if (width <= 0 || height <= 0 || width > 300 || height > 300) {
-      return 'عرض و طول باید عددی مثبت و حداکثر ۳۰۰ سانتی‌متر باشند.';
-    }
-    if (kind == PartKind.front || kind == PartKind.back) {
-      if (height > 180) return 'طول بدن حداکثر ۱۸۰ سانتی‌متر باشد.';
-    }
-    if (hasPendol && (pendolWidth >= width || pendolHeight >= height)) {
-      return 'پندول باید داخل اندازهٔ بدن باشد.';
-    }
-    if (hasNeck && (neckWidth >= width || neckDepth >= height)) {
-      return 'دهانهٔ یقه باید داخل اندازهٔ بدن باشد.';
-    }
-    return null;
-  }
+  /// فاصلهٔ بین تکرارها (فقط عددی)
+  double repeatGapMm;
 
   Map<String, dynamic> toJson() => {
-        'kind': kind.key,
-        'width': width,
-        'height': height,
-        'pendolWidth': pendolWidth,
-        'pendolHeight': pendolHeight,
-        'neckWidth': neckWidth,
-        'neckDepth': neckDepth,
-        'items': items.map((e) => e.toJson()).toList(),
-        'note': note,
-        'auto': auto,
+        'id': id,
+        'code': code,
+        'sideGapMm': sideGapMm,
+        'floorOffsetMm': floorOffsetMm,
+        'repeat': repeat,
+        'repeatGapMm': repeatGapMm,
       };
 
-  factory PartDesign.fromJson(Map<String, dynamic> j) {
-    final k = PartKind.fromKey(_s(j['kind']));
-    return PartDesign(
-      kind: k,
-      width: _d(j['width'], k.defaultWidth),
-      height: _d(j['height'], k.defaultHeight),
-      pendolWidth: _d(j['pendolWidth']),
-      pendolHeight: _d(j['pendolHeight']),
-      neckWidth: _d(j['neckWidth']),
-      neckDepth: _d(j['neckDepth']),
-      items: ((j['items'] as List?) ?? const [])
-          .map((e) => PlacedItem.fromJson(Map<String, dynamic>.from(e as Map)))
-          .toList(),
-      note: _s(j['note']),
-      auto: j['auto'] is Map ? Map<String, dynamic>.from(j['auto'] as Map) : null,
-    );
+  factory VolRow.fromJson(Map<String, dynamic> j) => VolRow(
+        id: ss(j['id']).isEmpty ? null : ss(j['id']),
+        code: ss(j['code']),
+        sideGapMm: dd(j['sideGapMm'], 10),
+        floorOffsetMm: dd(j['floorOffsetMm']),
+        repeat: ii(j['repeat'], 1),
+        repeatGapMm: dd(j['repeatGapMm'], 10),
+      );
+}
+
+/// تنظیمات ول (VolConfiguration)
+class VolConfig {
+  VolConfig({this.enabled = false, this.capGapMm = 20, List<VolRow>? rows}) : rows = rows ?? [VolRow()];
+
+  bool enabled;
+
+  /// فاصلهٔ ول‌ها از بالای کپ
+  double capGapMm;
+  final List<VolRow> rows;
+
+  VolConfig clone() => VolConfig.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'capGapMm': capGapMm,
+        'rows': rows.map((e) => e.toJson()).toList(),
+      };
+
+  factory VolConfig.fromJson(Map<String, dynamic> j) {
+    final rows = ll(j['rows']).map((e) => VolRow.fromJson(mm(e))).toList();
+    return VolConfig(enabled: bb(j['enabled']), capGapMm: dd(j['capGapMm'], 20), rows: rows.isEmpty ? null : rows);
   }
 }
 
-class DesignStatus {
-  static const draft = 'draft'; // پیش‌نویس
-  static const approved = 'approved'; // تأیید مشتری و خروجی چاپ
+/// بخشی که ابزارها از پایین به بالا روی هم چیده می‌شوند (آستین، شلوار، تک)
+class StackSection {
+  StackSection({
+    this.widthCm = 50,
+    this.heightCm = 50,
+    List<DecorationRow>? rows,
+    JanTakConfig? janTak,
+    VolConfig? vol,
+    this.note = '',
+  })  : rows = rows ?? [],
+        janTak = janTak ?? JanTakConfig(),
+        vol = vol ?? VolConfig();
 
-  static String label(String s) => s == approved ? 'تأییدشده' : 'پیش‌نویس';
+  double widthCm;
+  double heightCm;
+  final List<DecorationRow> rows;
+  JanTakConfig janTak;
+  VolConfig vol;
+  String note;
+
+  Map<String, dynamic> toJson() => {
+        'widthCm': widthCm,
+        'heightCm': heightCm,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'janTak': janTak.toJson(),
+        'vol': vol.toJson(),
+        'note': note,
+      };
+
+  factory StackSection.fromJson(Map<String, dynamic> j) => StackSection(
+        widthCm: dd(j['widthCm'], 50),
+        heightCm: dd(j['heightCm'], 50),
+        rows: DecorationRow.listFrom(j['rows']),
+        janTak: JanTakConfig.fromJson(mm(j['janTak'])),
+        vol: VolConfig.fromJson(mm(j['vol'])),
+        note: ss(j['note']),
+      );
+}
+
+/// رکب: ستون‌های عمودی قرینه در دو طرف
+class RekabConfig {
+  RekabConfig({
+    List<DecorationRow>? rows,
+    this.innerOffsetMm = 0,
+    this.topOffsetMm = 0,
+    this.capGapMm = 10,
+    this.capCode = '',
+    this.capRepeatGapMm = 0,
+  }) : rows = rows ?? [];
+
+  /// ابزارهای رکب از داخل (سمت جیگ/وسط) به بیرون؛ gapMm = فاصلهٔ افقی از ابزار قبلی
+  final List<DecorationRow> rows;
+
+  /// جابه‌جایی افقی کل ابزارهای رکب (از هر دو رکب راست و چپ)
+  double innerOffsetMm;
+
+  /// جابه‌جایی عمودی نوار رکب (بالا/پایین)
+  double topOffsetMm;
+
+  /// فاصلهٔ پایین رکب از بالای کپ دامن
+  double capGapMm;
+
+  /// کپ انتهای رکب (اختیاری)
+  String capCode;
+
+  /// فاصلهٔ بین کپ‌های رکب
+  double capRepeatGapMm;
+
+  RekabConfig clone() => RekabConfig.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'innerOffsetMm': innerOffsetMm,
+        'topOffsetMm': topOffsetMm,
+        'capGapMm': capGapMm,
+        'capCode': capCode,
+        'capRepeatGapMm': capRepeatGapMm,
+      };
+
+  factory RekabConfig.fromJson(Map<String, dynamic> j) => RekabConfig(
+        rows: DecorationRow.listFrom(j['rows']),
+        innerOffsetMm: dd(j['innerOffsetMm']),
+        topOffsetMm: dd(j['topOffsetMm']),
+        capGapMm: dd(j['capGapMm'], 10),
+        capCode: ss(j['capCode']),
+        capRepeatGapMm: dd(j['capRepeatGapMm']),
+      );
+}
+
+/// دامن + رکب یک طرف بدن (جلو یا پشت)
+class BodyTrim {
+  BodyTrim({List<DecorationRow>? daman, this.damanFloorMm = 50, RekabConfig? rekab})
+      : daman = daman ?? [],
+        rekab = rekab ?? RekabConfig();
+
+  /// ردیف‌های دامن (افقی، از کف به بالا)
+  final List<DecorationRow> daman;
+
+  /// فاصلهٔ ردیف اول دامن از کف
+  double damanFloorMm;
+  RekabConfig rekab;
+
+  BodyTrim clone() => BodyTrim.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'daman': daman.map((e) => e.toJson()).toList(),
+        'damanFloorMm': damanFloorMm,
+        'rekab': rekab.toJson(),
+      };
+
+  factory BodyTrim.fromJson(Map<String, dynamic> j) => BodyTrim(
+        daman: DecorationRow.listFrom(j['daman']),
+        damanFloorMm: dd(j['damanFloorMm'], 50),
+        rekab: RekabConfig.fromJson(mm(j['rekab'])),
+      );
+}
+
+/// انتهای پندول
+enum PendolEnding {
+  kodok('kodok', 'کودوک'),
+  flower('flower', 'گل'),
+  kodokSkirt('kodok-skirt', 'کودوک دمنی');
+
+  const PendolEnding(this.key, this.label);
+  final String key;
+  final String label;
+  static PendolEnding fromKey(String k) => values.firstWhere((e) => e.key == k, orElse: () => PendolEnding.kodok);
+}
+
+class PendolConfig {
+  PendolConfig({
+    this.enabled = true,
+    List<DecorationRow>? rows,
+    this.triangleHeightCm = 13,
+    this.floorCm = 5,
+    this.kodokCount = 4,
+    this.kodokCode = '',
+    this.kodokGapMm = 5,
+    this.ending = PendolEnding.kodok,
+    this.note = '',
+  }) : rows = rows ?? [];
+
+  bool enabled;
+
+  /// ابزارها از لبهٔ بیرونی پندول به داخل
+  final List<DecorationRow> rows;
+  double triangleHeightCm;
+
+  /// فاصلهٔ پایین پندول از کف
+  double floorCm;
+  int kodokCount;
+  String kodokCode;
+  double kodokGapMm;
+  PendolEnding ending;
+  String note;
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'rows': rows.map((e) => e.toJson()).toList(),
+        'triangleHeightCm': triangleHeightCm,
+        'floorCm': floorCm,
+        'kodokCount': kodokCount,
+        'kodokCode': kodokCode,
+        'kodokGapMm': kodokGapMm,
+        'ending': ending.key,
+        'note': note,
+      };
+
+  factory PendolConfig.fromJson(Map<String, dynamic> j) => PendolConfig(
+        enabled: bb(j['enabled'], true),
+        rows: DecorationRow.listFrom(j['rows']),
+        triangleHeightCm: dd(j['triangleHeightCm'], 13),
+        floorCm: dd(j['floorCm'], 5),
+        kodokCount: ii(j['kodokCount'], 4),
+        kodokCode: ss(j['kodokCode']),
+        kodokGapMm: dd(j['kodokGapMm'], 5),
+        ending: PendolEnding.fromKey(ss(j['ending'])),
+        note: ss(j['note']),
+      );
+}
+
+/// جیگ (زیح) و یقه
+class JigConfig {
+  JigConfig({
+    this.tahiCode = '',
+    this.centerCode = '',
+    this.tahiBottomGapMm = 22,
+    this.tahiTopCm = 11,
+    List<DecorationRow>? tahiSideRows,
+    List<DecorationRow>? edgeRows,
+    this.note = '',
+  })  : tahiSideRows = tahiSideRows ?? [],
+        edgeRows = edgeRows ?? [];
+
+  /// کد تویی (تهی)
+  String tahiCode;
+
+  /// ابزار وسط زیح
+  String centerCode;
+  double tahiBottomGapMm;
+
+  /// شروع تویی از بالای جیگ
+  double tahiTopCm;
+
+  /// ابزارهای کنار تویی (از اول آستین)
+  final List<DecorationRow> tahiSideRows;
+
+  /// ابزارهای کنار زیح (از آخر آستین بدون کپ)
+  final List<DecorationRow> edgeRows;
+  String note;
+
+  Map<String, dynamic> toJson() => {
+        'tahiCode': tahiCode,
+        'centerCode': centerCode,
+        'tahiBottomGapMm': tahiBottomGapMm,
+        'tahiTopCm': tahiTopCm,
+        'tahiSideRows': tahiSideRows.map((e) => e.toJson()).toList(),
+        'edgeRows': edgeRows.map((e) => e.toJson()).toList(),
+        'note': note,
+      };
+
+  factory JigConfig.fromJson(Map<String, dynamic> j) => JigConfig(
+        tahiCode: ss(j['tahiCode']),
+        centerCode: ss(j['centerCode']),
+        tahiBottomGapMm: dd(j['tahiBottomGapMm'], 22),
+        tahiTopCm: dd(j['tahiTopCm'], 11),
+        tahiSideRows: DecorationRow.listFrom(j['tahiSideRows']),
+        edgeRows: DecorationRow.listFrom(j['edgeRows']),
+        note: ss(j['note']),
+      );
+}
+
+/// مرحلهٔ ۱: اندازه‌ها
+class SizesStage {
+  SizesStage({
+    this.bodyWidthCm = 0,
+    this.bodyLengthCm = 0,
+    this.pocketWidthCm = 0,
+    this.pocketLengthCm = 0,
+    this.jigWidthCm = 0,
+    this.jigLengthCm = 0,
+    this.collarWidthCm = 0,
+    this.collarLengthCm = 0,
+    this.autoJig = true,
+    this.autoCollar = true,
+    this.printTypeId = '',
+    this.printTypeName = '',
+    this.computerPrint = true,
+  });
+
+  double bodyWidthCm;
+  double bodyLengthCm;
+  double pocketWidthCm; // جیب = پندول
+  double pocketLengthCm;
+  double jigWidthCm;
+  double jigLengthCm;
+  double collarWidthCm;
+  double collarLengthCm;
+  bool autoJig;
+  bool autoCollar;
+  String printTypeId;
+  String printTypeName;
+
+  /// فقط چاپ کامپیوتری طراحی کامل دارد؛ چاپ دستی فقط آستین
+  bool computerPrint;
+
+  bool get hasBody => bodyWidthCm > 0 && bodyLengthCm > 0;
+
+  Map<String, dynamic> toJson() => {
+        'bodyWidthCm': bodyWidthCm,
+        'bodyLengthCm': bodyLengthCm,
+        'pocketWidthCm': pocketWidthCm,
+        'pocketLengthCm': pocketLengthCm,
+        'jigWidthCm': jigWidthCm,
+        'jigLengthCm': jigLengthCm,
+        'collarWidthCm': collarWidthCm,
+        'collarLengthCm': collarLengthCm,
+        'autoJig': autoJig,
+        'autoCollar': autoCollar,
+        'printTypeId': printTypeId,
+        'printTypeName': printTypeName,
+        'computerPrint': computerPrint,
+      };
+
+  factory SizesStage.fromJson(Map<String, dynamic> j) => SizesStage(
+        bodyWidthCm: dd(j['bodyWidthCm']),
+        bodyLengthCm: dd(j['bodyLengthCm']),
+        pocketWidthCm: dd(j['pocketWidthCm']),
+        pocketLengthCm: dd(j['pocketLengthCm']),
+        jigWidthCm: dd(j['jigWidthCm']),
+        jigLengthCm: dd(j['jigLengthCm']),
+        collarWidthCm: dd(j['collarWidthCm']),
+        collarLengthCm: dd(j['collarLengthCm']),
+        autoJig: bb(j['autoJig'], true),
+        autoCollar: bb(j['autoCollar'], true),
+        printTypeId: ss(j['printTypeId']),
+        printTypeName: ss(j['printTypeName']),
+        computerPrint: bb(j['computerPrint'], true),
+      );
+}
+
+/// مرحلهٔ ۲: تپه
+class TappeStage {
+  TappeStage({
+    this.code = '',
+    this.janTak = false,
+    this.janTakCode = '',
+    this.vol = false,
+    this.volCode = '',
+    this.janTakNote = '',
+    this.sarkopag = false,
+    this.janTakFee = 0,
+    this.volFee = 0,
+    this.volExtraFee = 0,
+  });
+
+  String code;
+  bool janTak;
+  String janTakCode;
+  bool vol;
+  String volCode;
+  String janTakNote;
+  bool sarkopag;
+  int janTakFee;
+  int volFee;
+
+  /// مبلغ اضافهٔ دستی ول
+  int volExtraFee;
+
+  Map<String, dynamic> toJson() => {
+        'code': code,
+        'janTak': janTak,
+        'janTakCode': janTakCode,
+        'vol': vol,
+        'volCode': volCode,
+        'janTakNote': janTakNote,
+        'sarkopag': sarkopag,
+        'janTakFee': janTakFee,
+        'volFee': volFee,
+        'volExtraFee': volExtraFee,
+      };
+
+  factory TappeStage.fromJson(Map<String, dynamic> j) => TappeStage(
+        code: ss(j['code']),
+        janTak: bb(j['janTak']),
+        janTakCode: ss(j['janTakCode']),
+        vol: bb(j['vol']),
+        volCode: ss(j['volCode']),
+        janTakNote: ss(j['janTakNote']),
+        sarkopag: bb(j['sarkopag']),
+        janTakFee: ii(j['janTakFee']),
+        volFee: ii(j['volFee']),
+        volExtraFee: ii(j['volExtraFee']),
+      );
 }
 
 /// طرح کامل یک لباس
 class GarmentDesign {
-  GarmentDesign({required this.garmentId, this.status = DesignStatus.draft, Map<PartKind, PartDesign>? parts})
-      : parts = parts ?? {};
+  GarmentDesign({required this.garmentId});
 
   final String garmentId;
-  String status;
-  final Map<PartKind, PartDesign> parts;
+  String status = DesignStatus.draft;
   String approvedAt = '';
   List<String> exportedFiles = [];
+  DesignStage stage = DesignStage.sizes;
 
-  PartDesign part(PartKind k) => parts.putIfAbsent(k, () => PartDesign.blank(k));
+  SizesStage sizes = SizesStage();
+  TappeStage tappe = TappeStage();
 
-  /// بخش‌هایی که حداقل یک ابزار دارند
-  List<PartKind> get usedParts => PartKind.values.where((k) => (parts[k]?.items.isNotEmpty ?? false)).toList();
+  String modelId = '';
+  String modelCode = '';
+  String modelName = '';
+
+  /// کدهای متغیر واردشده در مرحلهٔ مدل (به ترتیب جایگاه‌های متغیر)
+  List<String> variableCodes = [];
+
+  StackSection sleeve = StackSection();
+  StackSection pants = StackSection();
+  StackSection tak = StackSection();
+  JigConfig jig = JigConfig();
+  BodyTrim frontTrim = BodyTrim();
+  BodyTrim backTrim = BodyTrim();
+  JanTakConfig backJanTak = JanTakConfig();
+  VolConfig backVol = VolConfig();
+  double backCollarDepthCm = 2;
+  PendolConfig pendol = PendolConfig();
+
+  String scarfNote = '';
+  int scarfExtraFee = 0;
+
+  /// توضیحات بخش‌ها برای چاپ دستی (کلید = نام مرحله)
+  Map<String, String> notes = {};
+
+  int get extrasTotal =>
+      (tappe.janTak ? tappe.janTakFee : 0) + (tappe.vol ? tappe.volFee + tappe.volExtraFee : 0) + scarfExtraFee;
 
   String encode() => jsonEncode({
         'garmentId': garmentId,
+        'version': 3,
         'status': status,
         'approvedAt': approvedAt,
         'exportedFiles': exportedFiles,
-        'parts': [for (final p in parts.values) p.toJson()],
+        'stage': stage.name,
+        'sizes': sizes.toJson(),
+        'tappe': tappe.toJson(),
+        'modelId': modelId,
+        'modelCode': modelCode,
+        'modelName': modelName,
+        'variableCodes': variableCodes,
+        'sleeve': sleeve.toJson(),
+        'pants': pants.toJson(),
+        'tak': tak.toJson(),
+        'jig': jig.toJson(),
+        'frontTrim': frontTrim.toJson(),
+        'backTrim': backTrim.toJson(),
+        'backJanTak': backJanTak.toJson(),
+        'backVol': backVol.toJson(),
+        'backCollarDepthCm': backCollarDepthCm,
+        'pendol': pendol.toJson(),
+        'scarfNote': scarfNote,
+        'scarfExtraFee': scarfExtraFee,
+        'notes': notes,
       });
 
   static GarmentDesign decode(String garmentId, String? json) {
-    if (json == null || json.isEmpty) return GarmentDesign(garmentId: garmentId);
-    final j = jsonDecode(json) as Map<String, dynamic>;
-    final d = GarmentDesign(garmentId: garmentId, status: _s(j['status']).isEmpty ? DesignStatus.draft : _s(j['status']));
-    d.approvedAt = _s(j['approvedAt']);
-    d.exportedFiles = ((j['exportedFiles'] as List?) ?? const []).map((e) => '$e').toList();
-    for (final p in (j['parts'] as List?) ?? const []) {
-      final part = PartDesign.fromJson(Map<String, dynamic>.from(p as Map));
-      d.parts[part.kind] = part;
+    final d = GarmentDesign(garmentId: garmentId);
+    if (json == null || json.isEmpty) return d;
+    Map<String, dynamic> j;
+    try {
+      j = jsonDecode(json) as Map<String, dynamic>;
+    } catch (_) {
+      return d;
     }
+    d.status = ss(j['status']).isEmpty ? DesignStatus.draft : ss(j['status']);
+    d.approvedAt = ss(j['approvedAt']);
+    d.exportedFiles = ll(j['exportedFiles']).map((e) => '$e').toList();
+    if (ii(j['version']) < 3) return d; // طرح نسخهٔ قدیمی بوم آزاد: از نو طراحی می‌شود
+    d.stage = DesignStage.values.firstWhere((e) => e.name == ss(j['stage']), orElse: () => DesignStage.sizes);
+    d.sizes = SizesStage.fromJson(mm(j['sizes']));
+    d.tappe = TappeStage.fromJson(mm(j['tappe']));
+    d.modelId = ss(j['modelId']);
+    d.modelCode = ss(j['modelCode']);
+    d.modelName = ss(j['modelName']);
+    d.variableCodes = ll(j['variableCodes']).map((e) => '$e').toList();
+    d.sleeve = StackSection.fromJson(mm(j['sleeve']));
+    d.pants = StackSection.fromJson(mm(j['pants']));
+    d.tak = StackSection.fromJson(mm(j['tak']));
+    d.jig = JigConfig.fromJson(mm(j['jig']));
+    d.frontTrim = BodyTrim.fromJson(mm(j['frontTrim']));
+    d.backTrim = BodyTrim.fromJson(mm(j['backTrim']));
+    d.backJanTak = JanTakConfig.fromJson(mm(j['backJanTak']));
+    d.backVol = VolConfig.fromJson(mm(j['backVol']));
+    d.backCollarDepthCm = dd(j['backCollarDepthCm'], 2);
+    d.pendol = PendolConfig.fromJson(mm(j['pendol']));
+    d.scarfNote = ss(j['scarfNote']);
+    d.scarfExtraFee = ii(j['scarfExtraFee']);
+    d.notes = mm(j['notes']).map((k, v) => MapEntry(k, '$v'));
     return d;
   }
 }

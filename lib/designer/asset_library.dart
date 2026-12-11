@@ -8,12 +8,25 @@ import '../core/format.dart';
 import '../data/database.dart';
 import 'design_models.dart';
 
+/// اندازهٔ واقعی یک تصویر روی پارچه (DecorationImageMetrics برنامهٔ قبلی)
+class ImageMetrics {
+  const ImageMetrics(this.widthCm, this.heightCm);
+  final double widthCm;
+  final double heightCm;
+
+  /// پوشهٔ ابزارها مقیاس مخصوص دارد؛ بقیه ۹۶ DPI
+  factory ImageMetrics.of(ui.Image img, AssetKind kind) {
+    if (kind == AssetKind.tools) {
+      return ImageMetrics(img.width * 0.1968 / 8, img.height * 2.199 / 84);
+    }
+    return ImageMetrics(img.width / pxPerCmAt96Dpi, img.height / pxPerCmAt96Dpi);
+  }
+}
+
 class AssetLibrary {
   AssetLibrary(this.folders);
 
-  /// نام پوشه (AssetKind.key یا print_output) → مسیر
   final Map<String, String> folders;
-
   final Map<AssetKind, Map<String, String>> _index = {};
   final Map<String, ui.Image> _images = {};
   final Map<String, Future<ui.Image?>> _pending = {};
@@ -34,11 +47,13 @@ class AssetLibrary {
     return (f == null || f.isEmpty) ? null : f;
   }
 
-  /// یکسان‌سازی کد: ارقام لاتین، حروف کوچک، بدون فاصله
-  static String normalizeCode(String code) =>
-      enDigits(code).trim().toLowerCase().replaceAll(RegExp(r'\s+'), '').replaceAll('ي', 'ی').replaceAll('ك', 'ک');
+  static String normalizeCode(String code) => enDigits(code)
+      .trim()
+      .toLowerCase()
+      .replaceAll(RegExp(r'\s+'), '')
+      .replaceAll('ي', 'ی')
+      .replaceAll('ك', 'ک');
 
-  /// ساخت فهرست فایل‌های PNG هر پوشه: کد (نام فایل بدون پسوند) → مسیر
   void rescan() {
     _index.clear();
     for (final k in AssetKind.values) {
@@ -51,7 +66,6 @@ class AssetLibrary {
           if (ext != '.png' && ext != '.jpg' && ext != '.jpeg') continue;
           final code = normalizeCode(p.basenameWithoutExtension(e.path));
           map.putIfAbsent(code, () => e.path);
-          // «211-x» یا «211 کپ» هم با کد ۲۱۱ پیدا شود، اگر فایل دقیق‌تری نبود
           final lead = RegExp(r'^\d+').firstMatch(code)?.group(0);
           if (lead != null) map.putIfAbsent(lead, () => e.path);
         }
@@ -62,17 +76,28 @@ class AssetLibrary {
 
   int count(AssetKind k) => _index[k]?.length ?? 0;
 
-  List<String> codes(AssetKind k) {
-    final list = (_index[k]?.keys ?? const <String>[]).toList();
-    list.sort((a, b) {
-      final ai = int.tryParse(a), bi = int.tryParse(b);
-      if (ai != null && bi != null) return ai.compareTo(bi);
-      return a.compareTo(b);
-    });
-    return list;
+  /// مسیر تصویر؛ اول در پوشهٔ خواسته‌شده، بعد بقیهٔ پوشه‌ها
+  String? pathFor(AssetKind k, String code) {
+    final c = normalizeCode(code);
+    if (c.isEmpty) return null;
+    final direct = _index[k]?[c];
+    if (direct != null) return direct;
+    for (final other in AssetKind.values) {
+      final hit = _index[other]?[c];
+      if (hit != null) return hit;
+    }
+    return null;
   }
 
-  String? pathFor(AssetKind k, String code) => _index[k]?[normalizeCode(code)];
+  /// پوشه‌ای که تصویر واقعاً در آن پیدا شد (برای مقیاس درست)
+  AssetKind? kindFound(AssetKind k, String code) {
+    final c = normalizeCode(code);
+    if (_index[k]?[c] != null) return k;
+    for (final other in AssetKind.values) {
+      if (_index[other]?[c] != null) return other;
+    }
+    return null;
+  }
 
   bool exists(AssetKind k, String code) => pathFor(k, code) != null;
 
@@ -81,7 +106,12 @@ class AssetLibrary {
     return path == null ? null : _images[path];
   }
 
-  /// بارگذاری تصویر (با حافظهٔ موقت)
+  ImageMetrics? metrics(AssetKind k, String code) {
+    final img = cached(k, code);
+    if (img == null) return null;
+    return ImageMetrics.of(img, kindFound(k, code) ?? k);
+  }
+
   Future<ui.Image?> image(AssetKind k, String code) {
     final path = pathFor(k, code);
     if (path == null) return Future.value(null);
@@ -102,14 +132,8 @@ class AssetLibrary {
     });
   }
 
-  /// عرض طبیعی تصویر به سانتی‌متر (با فرض ۹۶ DPI)
-  Future<double?> naturalWidthCm(AssetKind k, String code) async {
-    final img = await image(k, code);
-    return img == null ? null : img.width / pxPerCmAt96Dpi;
-  }
-
-  /// بارگذاری همهٔ تصاویر یک بخش
-  Future<void> preload(Iterable<PlacedItem> items) async {
-    await Future.wait(items.map((e) => image(e.kind, e.code)));
+  /// بارگذاری همهٔ کدهای لازم
+  Future<void> preload(Iterable<(AssetKind, String)> refs) async {
+    await Future.wait(refs.where((r) => r.$2.trim().isNotEmpty).map((r) => image(r.$1, r.$2)));
   }
 }

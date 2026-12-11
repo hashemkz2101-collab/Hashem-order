@@ -6,13 +6,13 @@ import 'dart:ui' as ui;
 import 'package:path/path.dart' as p;
 
 import 'asset_library.dart';
-import 'design_models.dart';
-import 'part_painter.dart';
+import 'layout_engine.dart';
+import 'layout_painter.dart';
 
 class PrintExport {
-  /// خروجی همهٔ بخش‌های دارای ابزار؛ فهرست مسیر فایل‌ها را برمی‌گرداند
-  static Future<List<String>> exportDesign({
-    required GarmentDesign design,
+  /// خروجی بوم‌های دارای ابزار؛ کلید = نام بخش در نام فایل
+  static Future<List<String>> exportLayouts({
+    required Map<String, CanvasLayout> layouts,
     required String garmentCode,
     required AssetLibrary assets,
     required String folder,
@@ -20,15 +20,15 @@ class PrintExport {
     final dir = Directory(folder);
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final files = <String>[];
-    for (final kind in design.usedParts) {
-      final part = design.parts[kind]!;
-      final image = await renderPartImage(part, assets);
+    final safeCode = garmentCode.replaceAll(RegExp(r'[^0-9A-Za-z\-]'), '_');
+    for (final e in layouts.entries) {
+      if (e.value.isEmpty || e.value.widthCm <= 0 || e.value.heightCm <= 0) continue;
+      final image = await renderLayoutImage(e.value, assets);
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       image.dispose();
       if (data == null) continue;
       final png = withDpi(data.buffer.asUint8List(), 96);
-      final safeCode = garmentCode.replaceAll(RegExp(r'[^0-9A-Za-z\-]'), '_');
-      final path = p.join(folder, '$safeCode-${kind.key}.png');
+      final path = p.join(folder, '$safeCode-${e.key}.png');
       await File(path).writeAsBytes(png, flush: true);
       files.add(path);
     }
