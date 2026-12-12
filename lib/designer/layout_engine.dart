@@ -1,7 +1,7 @@
 // موتور چیدمان: از تنظیمات طراحی، فهرست نوارها و تصاویر قابل رسم (به سانتی‌متر) می‌سازد.
 // منطق‌ها مطابق DecorationGeometry برنامهٔ قبلی (sleeveLayout، janTakLayout، pendol و ...).
 import 'dart:math' as math;
-import 'dart:ui' show Offset, Rect, Path, Size;
+import 'dart:ui' show Offset, Rect, Path;
 
 import 'asset_library.dart';
 import 'design_models.dart';
@@ -24,8 +24,8 @@ class Band {
     this.tag = '',
     this.reversed = false,
     this.mirroredH = false,
-    this.miterStart = false,
-    this.miterEnd = false,
+    this.farStartCut = 0,
+    this.farEndCut = 0,
   });
 
   final AssetKind kind;
@@ -40,10 +40,10 @@ class Band {
   /// آینهٔ افقی تصویر (چپ↔راست) در طول نوار
   final bool mirroredH;
 
-  /// بریدگی ۴۵ درجه در ابتدا/انتهای نوار، برای اتصال با نوار عمود در گوشهٔ قاب
-  /// (مثل گوشهٔ قاب عکس) — فقط وقتی دو نوار هم‌ضخامت در این گوشه به هم می‌رسند درست کار می‌کند.
-  final bool miterStart;
-  final bool miterEnd;
+  /// بریدگی گوشه: لبهٔ دورِ نوار (سمت چپِ مسیر) از ابتدا/انتها به اندازهٔ این مقدار کوتاه می‌شود
+  /// (مقدار منفی = بلندتر). برای گوشهٔ ۹۰ درجه برابر ضخامت = بریدگی ۴۵ درجه مثل قاب عکس.
+  final double farStartCut;
+  final double farEndCut;
 
   double get length => (b - a).distance;
   double get angle => math.atan2(b.dy - a.dy, b.dx - a.dx);
@@ -67,6 +67,15 @@ class Fill {
   final String tag;
 }
 
+/// ناحیهٔ غیرمستطیلی که با تصویر پر می‌شود
+class FillPath {
+  FillPath({required this.kind, required this.code, required this.path, this.tag = ''});
+  final AssetKind kind;
+  final String code;
+  final Path path;
+  final String tag;
+}
+
 /// نتیجهٔ چیدمان یک بوم
 class CanvasLayout {
   CanvasLayout({required this.widthCm, required this.heightCm, required this.title});
@@ -76,6 +85,7 @@ class CanvasLayout {
   final List<Band> bands = [];
   final List<Sprite> sprites = [];
   final List<Fill> fills = [];
+  final List<FillPath> fillPaths = [];
 
   /// خطوط راهنما (لبهٔ جیگ، یقه، پندول) — فقط نمایش
   final List<Path> guides = [];
@@ -285,57 +295,115 @@ class LayoutEngine {
       ..close();
   }
 
-  /// حلقهٔ ابزار دور سه ضلع یک مستطیل (باز در یک سمت)، با گوشه‌های ۴۵ درجه (مثل قاب عکس).
-  /// openSide یکی از 'top','bottom','left','right' — آن ضلع کشیده نمی‌شود و گوشه‌های مجاورش بریده نمی‌شوند.
-  double ringRows(CanvasLayout out, List<DecorationRow> rows, Rect rect, String openSide, {bool outward = false}) {
+  /// حلقهٔ ابزار دور یک چندضلعی (راس‌ها ساعت‌گرد یا پادساعت‌گرد؛ فرقی ندارد).
+  /// هر ردیف بین فاصلهٔ s و s+ضخامت از لبهٔ چندضلعی قرار می‌گیرد (داخل یا بیرون). گوشه‌ها با زاویهٔ
+  /// واقعی بریده می‌شوند (۴۵ درجه برای ۹۰ درجه؛ برای سقف پندول زاویهٔ مناسب).
+  /// [openEdges] شمارهٔ ضلع‌هایی که کشیده نمی‌شوند؛ گوشهٔ کنار آن‌ها بریده نمی‌شود.
+  /// خروجی: مجموع ضخامت و فاصله‌ها.
+  double ringPolygon(CanvasLayout out, List<DecorationRow> rows, List<Offset> poly,
+      {Set<int> openEdges = const {}, bool outward = false}) {
+    final n = poly.length;
+    var area = 0.0;
+    for (var i = 0; i < n; i++) {
+      final p = poly[i], q = poly[(i + 1) % n];
+      area += p.dx * q.dy - q.dx * p.dy;
+    }
+    final o = area >= 0 ? 1.0 : -1.0;
+    Offset unit(Offset v) => v / v.distance;
+    final u = [for (var i = 0; i < n; i++) unit(poly[(i + 1) % n] - poly[i])];
+    // کتانژانت نیم‌زاویهٔ داخلی هر راس
+    final cot = <double>[];
+    for (var i = 0; i < n; i++) {
+      final a = u[(i + n - 1) % n], b = u[i];
+      final cross = a.dx * b.dy - a.dy * b.dx;
+      final dot = a.dx * b.dx + a.dy * b.dy;
+      final turn = math.atan2(cross, dot) * o; // مثبت = محدب
+      final alpha = math.pi - turn;
+      cot.add(math.cos(alpha / 2) / math.sin(alpha / 2));
+    }
+    final eps = outward ? -1.0 : 1.0;
     var inset = 0.0;
     for (final row in rows) {
       if (!row.enabled) continue;
       inset += row.gapMm / 10;
       final h = rowHeight(row);
-      final rr = outward ? rect.inflate(inset) : rect.deflate(inset);
-      if (rr.width <= 0 || rr.height <= 0) {
-        out.warnings.add('ابزارهای این بخش جا نمی‌شوند؛ فاصله‌ها را کم کنید.');
-        break;
-      }
       if (row.code.trim().isNotEmpty) {
-        final top = openSide != 'top', bottom = openSide != 'bottom', left = openSide != 'left', right = openSide != 'right';
-        void seg(Offset a, Offset b, bool mA, bool mB) => out.bands.add(Band(
-            kind: row.kind, code: row.code, a: a, b: b, thickness: h, tag: row.id,
-            reversed: row.reversed, mirroredH: row.mirroredH, miterStart: mA, miterEnd: mB));
-        if (top) seg(rr.topLeft, rr.topRight, left, right);
-        if (right) seg(rr.topRight, rr.bottomRight, top, bottom);
-        if (bottom) seg(rr.bottomRight, rr.bottomLeft, right, left);
-        if (left) seg(rr.bottomLeft, rr.topLeft, bottom, top);
+        for (var i = 0; i < n; i++) {
+          if (openEdges.contains(i)) continue;
+          final j = (i + 1) % n;
+          final prevOpen = openEdges.contains((i + n - 1) % n);
+          final nextOpen = openEdges.contains(j);
+          final nIn = Offset(-u[i].dy, u[i].dx) * o; // نرمال داخلی
+          final m = outward ? -nIn : nIn; // جهت رشد نوار
+          final s0 = prevOpen ? 0.0 : eps * inset * cot[i];
+          final s1 = nextOpen ? 0.0 : eps * inset * cot[j];
+          final f0 = prevOpen ? 0.0 : eps * h * cot[i];
+          final f1 = nextOpen ? 0.0 : eps * h * cot[j];
+          final near0 = poly[i] + m * inset + u[i] * s0;
+          final near1 = poly[j] + m * inset - u[i] * s1;
+          // مسیر باید طوری باشد که چپِ حرکت = جهت رشد نوار: چپ = (wy, -wx)
+          final w = Offset(-m.dy, m.dx);
+          final forward = (w - u[i]).distance < 1e-6;
+          out.bands.add(Band(
+            kind: row.kind,
+            code: row.code,
+            a: forward ? near0 : near1,
+            b: forward ? near1 : near0,
+            thickness: h,
+            tag: row.id,
+            reversed: row.reversed,
+            mirroredH: row.mirroredH,
+            farStartCut: forward ? f0 : f1,
+            farEndCut: forward ? f1 : f0,
+          ));
+        }
       }
       inset += h;
     }
     return inset;
   }
 
+  static const _sideIndex = {'top': 0, 'right': 1, 'bottom': 2, 'left': 3};
+
+  /// حلقه دور مستطیل، باز در یک ضلع
+  double ringRows(CanvasLayout out, List<DecorationRow> rows, Rect rect, String openSide, {bool outward = false}) {
+    final poly = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft];
+    return ringPolygon(out, rows, poly, openEdges: {if (_sideIndex[openSide] != null) _sideIndex[openSide]!}, outward: outward);
+  }
+
   void jig(CanvasLayout out, GarmentDesign d) {
     final s = d.sizes;
     final j = d.jig;
     final r = jigRect(s);
-    out.guides.add(Path()..addRect(r));
-    out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, s.collarWidthCm, s.collarLengthCm + SizeRules.jigTopMarginCm));
-
-    // ابزارهای کنار زیح: حلقهٔ بیرونی دور کل جیگ، باز در بالا (کنار یقه)
-    final edgeInset = ringRows(out, j.edgeRows, r, 'top');
-
-    // تویی به دو نیمهٔ متقارن (چپ و راست) تقسیم می‌شود و یک نوار عمودی («ابزار وسط زیح»)
-    // دقیقاً روی خط وسط بین آن‌ها قرار می‌گیرد (مطابق طرح مرجع).
     final cx = s.bodyWidthCm / 2;
-    final tahiTop = r.top + j.tahiTopCm;
+    final notchDepth = s.collarLengthCm + SizeRules.jigTopMarginCm;
+    final notch = Rect.fromLTWH(cx - s.collarWidthCm / 2, 0, s.collarWidthCm, notchDepth);
+    out.guides.add(Path()..addRect(r));
+    out.cutouts.add(collarPath(cx, 0, s.collarWidthCm, notchDepth));
+
+    // قاب بیرونی زیح: دور کل جیگ و دور دهانهٔ یقه (U شکل) با گوشه‌های ۴۵ درجه
+    final outline = <Offset>[
+      r.topLeft,
+      Offset(notch.left, r.top),
+      Offset(notch.left, notch.bottom),
+      Offset(notch.right, notch.bottom),
+      Offset(notch.right, r.top),
+      r.topRight,
+      r.bottomRight,
+      r.bottomLeft,
+    ];
+    final edgeInset = ringPolygon(out, j.edgeRows, outline);
+
+    // تویی: دو نیمهٔ متقارن و نوار وسط روی خط وسط
+    final tahiTop = math.max(r.top + j.tahiTopCm, notch.bottom + edgeInset);
     final tahiBottom = r.bottom - j.tahiBottomGapMm / 10 - edgeInset;
     if (tahiBottom <= tahiTop) {
       out.warnings.add('برای تویی جای کافی در جیگ نیست؛ تعداد ابزار کنار زیح یا فاصله‌ها را کم کنید.');
       return;
     }
     final centerW = j.centerCode.trim().isEmpty ? 0.6 : _m(AssetKind.tools, j.centerCode, 0.6).widthCm;
-    final halfOuter = s.collarWidthCm / 2; // نیم‌عرض کل تویی (هر دو نیمه با نوار وسط)
-    final tahiHalfW = halfOuter - centerW / 2;
-    if (tahiHalfW <= 0) {
+    final halfOuter = s.collarWidthCm / 2;
+    if (halfOuter - centerW / 2 <= 0) {
       out.warnings.add('عرض یقه برای دو نیمهٔ تویی کافی نیست.');
       return;
     }
@@ -348,12 +416,9 @@ class LayoutEngine {
       } else {
         out.guides.add(Path()..addRect(rect));
       }
-      // ابزارهای کنار تویی: دور هر نیمه (بالا، بیرون، پایین)، باز در سمت داخلی (وسط)
-      final outset = ringRows(out, j.tahiSideRows, rect, half.$2, outward: true);
-      // ادامهٔ ضلع بیرونی به بالا، کنار یقه، تا بالای جیگ (مطابق تصویر مرجع: «کنار بالا»)
-      _extendOuterSideUp(out, j.tahiSideRows, rect, half.$2, outset);
+      // ابزارهای کنار تویی: بالا، بیرون و پایین هر نیمه؛ باز در سمت وسط
+      ringRows(out, j.tahiSideRows, rect, half.$2, outward: true);
     }
-    // نوار وسط زیح: از بالای تویی تا پایین آن، دقیقاً روی خط وسط
     if (j.centerCode.trim().isNotEmpty) {
       out.bands.add(Band(
           kind: AssetKind.tools, code: j.centerCode,
@@ -361,72 +426,51 @@ class LayoutEngine {
     }
   }
 
-  /// ادامهٔ ضلع بیرونیِ حلقهٔ کنار تویی به سمت بالا (کنار یقه)، با همان کدها،
-  /// میتر شده در پایین (جایی که به حلقه می‌رسد) و باز در بالا.
-  void _extendOuterSideUp(CanvasLayout out, List<DecorationRow> rows, Rect rect, String openSide, double ringThickness) {
-    final outerIsLeft = openSide == 'right'; // نیمهٔ چپ: ضلع بیرونی = چپ. نیمهٔ راست: ضلع بیرونی = راست.
-    final x0 = outerIsLeft ? rect.left : rect.right;
-    final top = rect.top - 2; // کمی بالاتر از بالای حلقه شروع می‌شود تا با میتر آن یکی شود
-    final upperStop = 0.5; // تا نزدیک لبهٔ بالای بوم
-    var inset = 0.0;
-    for (final row in rows) {
-      if (!row.enabled || row.code.trim().isEmpty) {
-        if (row.enabled) inset += row.gapMm / 10 + rowHeight(row);
-        continue;
-      }
-      inset += row.gapMm / 10;
-      final h = rowHeight(row);
-      final x = outerIsLeft ? x0 + inset : x0 - inset;
-      out.bands.add(Band(
-          kind: row.kind, code: row.code, a: Offset(x, top), b: Offset(x, upperStop), thickness: h,
-          tag: '${row.id}-up', reversed: row.reversed, mirroredH: row.mirroredH, miterEnd: true));
-      inset += h;
-    }
-  }
-
   // ------------------------------------------------------------------ پندول
 
-  /// پندول: ابزارهای اول یک مربع (با گوشه‌های ۴۵ درجه) تشکیل می‌دهند؛
-  /// مثلث جدا از این مربع، روی لبهٔ بالای آن می‌نشیند (یک شکل مستقل، نه ادامهٔ همان حلقه).
+  /// پندول: یک قاب «خانه‌ای» واحد (مستطیل + سقف مثلثی). ابزارها دور کل این قاب می‌چرخند و
+  /// در گوشه‌ها (از جمله گوشهٔ سقف) با زاویهٔ واقعی بریده می‌شوند. ضلع پایین باز است.
+  /// داخل قاب، کودوک‌ها زیر هم چیده می‌شوند.
   void pendol(CanvasLayout out, GarmentDesign d) {
     final s = d.sizes;
     final p = d.pendol;
     if (!p.enabled || s.pocketWidthCm <= 0 || s.pocketLengthCm <= 0) return;
     final cx = s.bodyWidthCm / 2;
     final bottom = s.bodyLengthCm - p.floorCm;
-    final triH = p.triangleHeightCm.clamp(0, s.pocketLengthCm).toDouble();
-    final squareH = s.pocketLengthCm - triH;
-    final square = Rect.fromLTWH(cx - s.pocketWidthCm / 2, bottom - squareH, s.pocketWidthCm, squareH);
-    out.guides.add(Path()..addRect(square));
+    final triH = p.triangleHeightCm.clamp(0, s.pocketLengthCm - 1).toDouble();
+    final eaveY = bottom - (s.pocketLengthCm - triH);
+    final halfW = s.pocketWidthCm / 2;
+    final poly = <Offset>[
+      Offset(cx - halfW, bottom),
+      Offset(cx - halfW, eaveY),
+      Offset(cx, eaveY - triH),
+      Offset(cx + halfW, eaveY),
+      Offset(cx + halfW, bottom),
+    ];
+    out.guides.add(Path()..addPolygon(poly, true));
+    final inset = ringPolygon(out, p.rows, poly, openEdges: {4});
 
-    // حلقهٔ مربع: باز در بالا (جایی که مثلث روی آن می‌نشیند)
-    final squareInset = ringRows(out, p.rows, square, 'top');
-    final innerSquare = square.deflate(squareInset);
-
-    // مثلث: یک شکل جدا، درست روی لبهٔ بالای مربع (قاعدهٔ مثلث = کل عرض جیب، نه مربعِ تورفته)
-    final apex = Offset(cx, square.top - triH);
-    final triangle = Path()
-      ..moveTo(square.topLeft.dx, square.topLeft.dy)
-      ..lineTo(square.topRight.dx, square.topRight.dy)
-      ..lineTo(apex.dx, apex.dy)
-      ..close();
-    out.guides.add(triangle);
-    if (p.triangleCode.trim().isNotEmpty) {
-      // به شکل یک سه‌گوش رنگ/الگو پر می‌شود (یک قطعهٔ یکتا، نه ردیف ابزار)
-      out.fills.add(Fill(kind: AssetKind.tappe, code: p.triangleCode, rect: square.topLeft & Size(square.width, triH), tag: 'pendolTriangle'));
-    }
-
-    // گروه کودوک: روی مرز مربع و مثلث (زیر قاعدهٔ مثلث)، داخل مربع
+    // فضای داخلی: کودوک‌ها وسط قاب، از لبهٔ پایین مثلثِ داخلی به پایین
     if (p.kodokCode.trim().isNotEmpty && p.kodokCount > 0) {
       final m = _m(AssetKind.tools, p.kodokCode);
-      var y = square.top + 0.2;
+      final innerBottom = bottom;
+      var y = eaveY + 0.2;
       for (var k = 0; k < p.kodokCount; k++) {
-        if (y + m.heightCm > innerSquare.bottom) break;
+        if (y + m.heightCm > innerBottom) break;
         out.sprites.add(Sprite(
             kind: AssetKind.tools, code: p.kodokCode,
             rect: Rect.fromLTWH(cx - m.widthCm / 2, y, m.widthCm, m.heightCm), tag: 'kodok'));
         y += m.heightCm + p.kodokGapMm / 10;
       }
+    }
+    if (p.triangleCode.trim().isNotEmpty) {
+      // الگوی داخل سقف (اختیاری): پر کردن مثلث داخلی با تصویر تپه
+      final tri = Path()
+        ..moveTo(cx - halfW + inset, eaveY)
+        ..lineTo(cx, eaveY - triH + inset * 1.4)
+        ..lineTo(cx + halfW - inset, eaveY)
+        ..close();
+      out.fillPaths.add(FillPath(kind: AssetKind.tappe, code: p.triangleCode, path: tri, tag: 'pendolTriangle'));
     }
   }
 

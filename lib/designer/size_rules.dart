@@ -139,13 +139,13 @@ class SizeRules {
     final l = bodyLengthCm;
     double v;
     if (l <= 52) {
-      v = 22;
+      v = 22.0;
     } else if (l <= 106) {
-      v = 22 + ((l - 52) / 3).floor();
+      v = 22.0 + ((l - 52) / 3).floor();
     } else {
-      v = 22 + ((106 - 52) / 3).floor() + ((l - 106) / 8).floor() * 2;
+      v = 22.0 + ((106 - 52) / 3).floor() + ((l - 106) / 8).floor() * 2;
     }
-    final cap = rangeJigLengthCm > 0 && rangeJigLengthCm < 48 ? rangeJigLengthCm : 48;
+    final double cap = rangeJigLengthCm > 0 && rangeJigLengthCm < 48 ? rangeJigLengthCm : 48.0;
     if (v > cap) v = cap;
     final maxFit = bodyLengthCm - jigTopMarginCm;
     if (maxFit < 1) return 1;

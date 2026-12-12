@@ -1,6 +1,7 @@
 // صفحهٔ طراحی لباس — ۱۲ مرحله
 import 'dart:io';
 
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -966,8 +967,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
   }
 }
 
-/// نمایش بوم با مقیاس مناسب فضای موجود؛ کشیدن موس (سانتی‌متر) را گزارش می‌کند
-class _CanvasView extends StatelessWidget {
+/// نمایش بوم با زوم (غلتک موس) و جابجایی؛ نوار ابزار سمت چپ مثل برنامهٔ قبلی
+class _CanvasView extends StatefulWidget {
   const _CanvasView({required this.layout, required this.assets, this.selectedTag = '', this.onDragCm, this.tick = 0});
   final CanvasLayout layout;
   final AssetLibrary assets;
@@ -976,28 +977,114 @@ class _CanvasView extends StatelessWidget {
   final int tick;
 
   @override
+  State<_CanvasView> createState() => _CanvasViewState();
+}
+
+class _CanvasViewState extends State<_CanvasView> {
+  double _zoom = 1;
+  Offset _pan = Offset.zero;
+  bool _panMode = true;
+
+  void _setZoom(double z, [Offset? focal, Size? area, double baseScale = 1]) {
+    final nz = z.clamp(0.3, 12.0).toDouble();
+    setState(() {
+      if (focal != null && area != null) {
+        // نقطهٔ زیر موس ثابت بماند
+        final c = Offset(area.width / 2, area.height / 2);
+        final k = nz / _zoom;
+        _pan = (focal - c) - ((focal - c) - _pan) * k;
+      }
+      _zoom = nz;
+    });
+  }
+
+  void _reset() => setState(() {
+        _zoom = 1;
+        _pan = Offset.zero;
+      });
+
+  Widget _tool(IconData icon, String label, VoidCallback onTap, {bool active = false}) => Tooltip(
+        message: label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            width: 52,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(
+              color: active ? const Color(0xFFFFC107) : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 22, color: active ? Colors.black : Colors.black87),
+              Text(label, style: TextStyle(fontSize: 10, color: active ? Colors.black : Colors.black87), textAlign: TextAlign.center),
+            ]),
+          ),
+        ),
+      );
+
+  @override
   Widget build(BuildContext context) {
+    final layout = widget.layout;
     if (layout.widthCm <= 0 || layout.heightCm <= 0) {
       return const Center(child: Text('ابتدا اندازه‌ها را وارد کنید.', style: TextStyle(color: Colors.black45)));
     }
-    return LayoutBuilder(builder: (context, c) {
-      final scale = [c.maxWidth / layout.widthCm, c.maxHeight / layout.heightCm].reduce((a, b) => a < b ? a : b);
+    final canEdit = widget.onDragCm != null;
+    final toolbar = Container(
+      width: 60,
+      margin: const EdgeInsets.only(right: 6),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.black12)),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 4),
+          _tool(Icons.pan_tool_alt, 'جابجایی بوم', () => setState(() => _panMode = true), active: _panMode || !canEdit),
+          if (canEdit) _tool(Icons.near_me, 'انتخاب و جابجایی', () => setState(() => _panMode = false), active: !_panMode),
+          const Divider(height: 10),
+          _tool(Icons.add, 'زوم +', () => _setZoom(_zoom * 1.25)),
+          _tool(Icons.remove, 'زوم −', () => _setZoom(_zoom / 1.25)),
+          _tool(Icons.fit_screen, 'نمایش کامل', _reset),
+          const SizedBox(height: 4),
+        ]),
+      ),
+    );
+    final view = LayoutBuilder(builder: (context, c) {
+      final fit = [c.maxWidth / layout.widthCm, c.maxHeight / layout.heightCm].reduce((a, b) => a < b ? a : b);
+      final scale = fit * _zoom;
       final size = Size(layout.widthCm * scale, layout.heightCm * scale);
       final paint = CustomPaint(
         size: size,
-        painter: LayoutPainter(layout: layout, assets: assets, scale: scale, selectedTag: selectedTag, repaintKey: tick),
+        painter: LayoutPainter(layout: layout, assets: widget.assets, scale: scale, selectedTag: widget.selectedTag, repaintKey: widget.tick),
       );
-      return Center(
-        child: onDragCm == null
-            ? paint
-            : MouseRegion(
-                cursor: SystemMouseCursors.move,
-                child: GestureDetector(
-                  onPanUpdate: (dt) => onDragCm!(dt.delta / scale),
-                  child: paint,
-                ),
+      final area = Size(c.maxWidth, c.maxHeight);
+      return Listener(
+        onPointerSignal: (e) {
+          if (e is PointerScrollEvent) {
+            final f = e.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
+            _setZoom(_zoom * f, e.localPosition, area);
+          }
+        },
+        child: ClipRect(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onPanUpdate: (dt) {
+              if (_panMode || !canEdit) {
+                setState(() => _pan += dt.delta);
+              } else {
+                widget.onDragCm!(dt.delta / scale);
+              }
+            },
+            child: MouseRegion(
+              cursor: (_panMode || !canEdit) ? SystemMouseCursors.grab : SystemMouseCursors.move,
+              child: SizedBox(
+                width: c.maxWidth,
+                height: c.maxHeight,
+                child: Transform.translate(offset: _pan, child: Center(child: paint)),
               ),
+            ),
+          ),
+        ),
       );
     });
+    return Row(textDirection: TextDirection.ltr, children: [toolbar, Expanded(child: view)]);
   }
 }

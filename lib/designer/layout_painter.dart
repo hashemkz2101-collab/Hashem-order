@@ -39,6 +39,9 @@ class LayoutPainter extends CustomPainter {
     for (final f in layout.fills) {
       _fill(canvas, f);
     }
+    for (final fp in layout.fillPaths) {
+      _fillPath(canvas, fp);
+    }
     for (final b in layout.bands) {
       _band(canvas, b);
     }
@@ -96,9 +99,9 @@ class LayoutPainter extends CustomPainter {
 
   /// مسیر ذوزنقه‌ای نوار: اگر ابتدا/انتها بریده(mitered) باشد، آن سر با ۴۵ درجه کوتاه می‌شود
   /// (دقیقاً مثل قاب عکس) تا با نوار عمود هم‌ضخامت در گوشه یکی شود.
-  Path _bandPath(double len, double t, bool miterStart, bool miterEnd) {
-    final sx = miterStart ? t : 0.0;
-    final ex = miterEnd ? len - t : len;
+  Path _bandPath(double len, double t, double farStart, double farEnd) {
+    final sx = farStart;
+    final ex = len - farEnd;
     return Path()
       ..moveTo(0, 0)
       ..lineTo(len, 0)
@@ -114,7 +117,7 @@ class LayoutPainter extends CustomPainter {
     canvas.translate(b.a.dx, b.a.dy);
     canvas.rotate(b.angle);
     final area = Rect.fromLTWH(0, -b.thickness, len, b.thickness);
-    final path = _bandPath(len, b.thickness, b.miterStart, b.miterEnd);
+    final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
     canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
     final img = assets.cached(b.kind, b.code);
@@ -143,6 +146,28 @@ class LayoutPainter extends CustomPainter {
       }
     }
     _highlight(canvas, area, b.tag);
+    canvas.restore();
+  }
+
+  void _fillPath(Canvas canvas, FillPath f) {
+    final img = assets.cached(f.kind, f.code);
+    final m = assets.metrics(f.kind, f.code);
+    final bounds = f.path.getBounds();
+    canvas.save();
+    canvas.clipPath(f.path);
+    canvas.drawRect(bounds, _white);
+    if (img != null && m != null && m.widthCm > 0 && m.heightCm > 0) {
+      final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
+      final cols = (bounds.width / m.widthCm).ceil() + 2;
+      final startX = bounds.center.dx - m.widthCm / 2 - (cols ~/ 2) * m.widthCm;
+      for (var y = bounds.top; y < bounds.bottom; y += m.heightCm) {
+        for (var i = 0; i < cols; i++) {
+          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), Paint());
+        }
+      }
+    } else {
+      _missing(canvas, bounds, f.code);
+    }
     canvas.restore();
   }
 
