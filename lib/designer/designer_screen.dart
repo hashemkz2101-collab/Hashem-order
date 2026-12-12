@@ -985,7 +985,7 @@ class _CanvasViewState extends State<_CanvasView> {
   Offset _pan = Offset.zero;
   bool _panMode = true;
 
-  void _setZoom(double z, [Offset? focal, Size? area, double baseScale = 1]) {
+  void _setZoom(double z, [Offset? focal, Size? area]) {
     final nz = z.clamp(0.3, 12.0).toDouble();
     setState(() {
       if (focal != null && area != null) {

@@ -62,8 +62,8 @@ void main() {
     expect(right.rect.width, closeTo(left.rect.width, 1e-9));
   });
 
-  test('pendol square sits below a separate triangle of its own height', () {
-    final engine = LayoutEngine((k, c) => null); // هر چیزی پیدا نشود: ۱ سانتی پیش‌فرض
+  test('pendol is one house-shaped frame: roof height 13 above the rectangle', () {
+    final engine = LayoutEngine((k, c) => null);
     final d = GarmentDesign(garmentId: 'g')
       ..sizes = (SizesStage()
         ..bodyWidthCm = 40
@@ -74,13 +74,10 @@ void main() {
     d.pendol.floorCm = 5;
     final out = CanvasLayout(widthCm: 40, heightCm: 100, title: '');
     engine.pendol(out, d);
-    // مربع: ارتفاعش باید ۳۰-۱۳=۱۷ باشد و پایینش روی bodyLength-floor=۹۵ بنشیند
-    final squareGuide = out.guides.first.getBounds();
-    expect(squareGuide.bottom, closeTo(95, 1e-6));
-    expect(squareGuide.height, closeTo(17, 1e-6));
-    // مثلث باید رأسش دقیقاً ۱۳ سانتی بالاتر از لبهٔ بالای مربع باشد
-    final triBounds = out.guides[1].getBounds();
-    expect(triBounds.top, closeTo(squareGuide.top - 13, 1e-6));
+    final b = out.guides.first.getBounds();
+    expect(b.bottom, closeTo(95, 1e-6));
+    expect(b.height, closeTo(30, 1e-6)); // مستطیل ۱۷ + سقف ۱۳
+    expect(b.width, closeTo(20, 1e-6));
   });
 
   test('model builds sleeve from fixed and variable codes', () {
@@ -90,18 +87,15 @@ void main() {
     expect(FixedToolCatalog.defaults().kindOf('900'), FixedToolKind.tanab);
   });
 
-  test('jig ring miters 45 degrees between same-row sides', () {
+  test('ring corners are cut at 45 degrees for 90 degree corners', () {
     final engine = LayoutEngine((k, c) => null); // هر ردیف ۱ سانتی ضخامت
     final out = CanvasLayout(widthCm: 40, heightCm: 40, title: '');
     engine.ringRows(out, [DecorationRow(code: '900', gapMm: 0)], const Rect.fromLTWH(0, 0, 20, 20), 'top');
-    // سه نوار: راست، پایین، چپ — هرکدام باید میتر درستی داشته باشند
-    expect(out.bands.length, 3);
-    final right = out.bands[0], bottom = out.bands[1], left = out.bands[2];
-    expect(right.miterStart, false); // بالا باز است
-    expect(right.miterEnd, true); // به پایین وصل می‌شود
-    expect(bottom.miterStart, true);
-    expect(bottom.miterEnd, true);
-    expect(left.miterStart, true);
-    expect(left.miterEnd, false); // بالا باز است
+    expect(out.bands.length, 3); // راست، پایین، چپ
+    final bottom = out.bands[1];
+    expect(bottom.farStartCut.abs(), closeTo(1, 1e-9));
+    expect(bottom.farEndCut.abs(), closeTo(1, 1e-9));
+    final right = out.bands[0];
+    expect(right.farStartCut + right.farEndCut, closeTo(1, 1e-9)); // فقط سر پایینی بریده است
   });
 }
