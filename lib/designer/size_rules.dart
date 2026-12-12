@@ -132,12 +132,24 @@ class SizeRules {
     return w * 11 / 16;
   }
 
-  /// طول خودکار زیح: مقدار رنج، ولی اگر طول بدن کوچک‌تر شود، زیح هم کوچک‌تر می‌شود
-  /// تا همیشه زیر حاشیهٔ بالا جا بماند (به جای ثابت ماندن و خطا دادن).
+  /// طول خودکار زیح از روی طول بدن (قاعدهٔ برنامهٔ قبلی طبق توضیح کاربر):
+  /// تا ۵۲ → ۲۲؛ از ۵۳ تا ۱۰۶ هر ۳ سانت ۱ سانت؛ بعد از ۱۰۶ هر ۸ سانت ۲ سانت؛ سقف ۴۸.
+  /// [rangeJigLengthCm] فقط سقف است (پیش‌فرض ۴۸). همیشه زیر حاشیهٔ بالا جا می‌شود.
   static double automaticJigLength(double bodyLengthCm, double rangeJigLengthCm) {
+    final l = bodyLengthCm;
+    double v;
+    if (l <= 52) {
+      v = 22;
+    } else if (l <= 106) {
+      v = 22 + ((l - 52) / 3).floor();
+    } else {
+      v = 22 + ((106 - 52) / 3).floor() + ((l - 106) / 8).floor() * 2;
+    }
+    final cap = rangeJigLengthCm > 0 && rangeJigLengthCm < 48 ? rangeJigLengthCm : 48;
+    if (v > cap) v = cap;
     final maxFit = bodyLengthCm - jigTopMarginCm;
     if (maxFit < 1) return 1;
-    return rangeJigLengthCm < maxFit ? rangeJigLengthCm : maxFit;
+    return v < maxFit ? v : maxFit;
   }
 
   /// محاسبهٔ خودکار اندازه‌های وابسته
