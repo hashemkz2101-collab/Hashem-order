@@ -1,0 +1,121 @@
+// ذخیرهٔ خروجی چاپ به PNG با اطلاعات ۹۶ DPI
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:path/path.dart' as p;
+
+import 'asset_library.dart';
+import 'layout_engine.dart';
+import 'layout_painter.dart';
+
+class PrintExport {
+  /// چیدمان همهٔ بخش‌ها کنار هم در عرض کاغذ رول، با ۵ سانتی‌متر فاصله بین آن‌ها؛
+  /// وقتی یک ردیف از عرض کاغذ پر شود، بخش بعدی به ردیف پایین‌تر می‌رود.
+  /// خروجی یک فایل PNG واحد به طول رول است.
+  static const double gapCm = 5;
+
+  static Future<String> exportCombinedRoll({
+    required Map<String, CanvasLayout> layouts,
+    required String garmentCode,
+    required AssetLibrary assets,
+    required String folder,
+    required double paperWidthCm,
+  }) async {
+    final parts = layouts.values.where((l) => !l.isEmpty && l.widthCm > 0 && l.heightCm > 0).toList();
+    if (parts.isEmpty) throw Exception('هیچ بخش طراحی‌شده‌ای برای چاپ وجود ندارد.');
+    if (paperWidthCm <= 0) throw Exception('عرض کاغذ رول را وارد کنید.');
+
+    // چیدمان ساده: کنار هم تا جا هست، بعد ردیف بعدی (مثل چیدمان متن با شکستن خط)
+    var x = 0.0, y = 0.0, rowH = 0.0;
+    double totalW = 0, totalH = 0;
+    final placed = <(CanvasLayout, ui.Offset)>[];
+    for (final part in parts) {
+      if (x > 0 && x + part.widthCm > paperWidthCm) {
+        x = 0;
+        y += rowH + gapCm;
+        rowH = 0;
+      }
+      if (part.widthCm > paperWidthCm) {
+        // بخشی که از عرض کاغذ عریض‌تر است، خودش روی یک ردیف جدا می‌رود (نمی‌شکند)
+        if (x > 0) {
+          x = 0;
+          y += rowH + gapCm;
+          rowH = 0;
+        }
+      }
+      placed.add((part, ui.Offset(x, y)));
+      totalW = [totalW, x + part.widthCm].reduce((a, b) => a > b ? a : b);
+      rowH = [rowH, part.heightCm].reduce((a, b) => a > b ? a : b);
+      x += part.widthCm + gapCm;
+    }
+    totalH = y + rowH;
+    totalW = totalW < paperWidthCm ? totalW : paperWidthCm;
+
+    const pxPerCm = 37.7953;
+    final size = ui.Size(paperWidthCm * pxPerCm, totalH * pxPerCm);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    canvas.drawRect(ui.Offset.zero & size, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+    for (final (part, offset) in placed) {
+      canvas.save();
+      canvas.translate(offset.dx * pxPerCm, offset.dy * pxPerCm);
+      LayoutPainter(layout: part, assets: assets, scale: pxPerCm, forPrint: true)
+          .paint(canvas, ui.Size(part.widthCm * pxPerCm, part.heightCm * pxPerCm));
+      canvas.restore();
+    }
+    final pic = recorder.endRecording();
+    final image = await pic.toImage(size.width.ceil().clamp(1, 60000), size.height.ceil().clamp(1, 60000));
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    if (data == null) throw Exception('ساخت تصویر خروجی ممکن نشد.');
+    final png = withDpi(data.buffer.asUint8List(), 96);
+    final dir = Directory(folder);
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    final safeCode = garmentCode.replaceAll(RegExp(r'[^0-9A-Za-z\-]'), '_');
+    final path = p.join(folder, '$safeCode-roll.png');
+    await File(path).writeAsBytes(png, flush: true);
+    return path;
+  }
+
+  /// افزودن بخش pHYs به PNG تا نرم‌افزار چاپ اندازهٔ واقعی را بداند
+  static Uint8List withDpi(Uint8List png, int dpi) {
+    if (png.length < 33) return png;
+    final ppm = (dpi / 0.0254).round();
+    final chunk = BytesBuilder();
+    final body = BytesBuilder()
+      ..add(const [0x70, 0x48, 0x59, 0x73]) // 'pHYs'
+      ..add(_u32(ppm))
+      ..add(_u32(ppm))
+      ..addByte(1); // واحد: متر
+    final b = body.toBytes();
+    chunk
+      ..add(_u32(9))
+      ..add(b)
+      ..add(_u32(_crc32(b)));
+    // پس از IHDR (۸ بایت امضا + ۲۵ بایت IHDR)
+    final out = BytesBuilder()
+      ..add(png.sublist(0, 33))
+      ..add(chunk.toBytes())
+      ..add(png.sublist(33));
+    return out.toBytes();
+  }
+
+  static List<int> _u32(int v) => [(v >> 24) & 0xff, (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
+
+  static final List<int> _table = List<int>.generate(256, (n) {
+    var c = n;
+    for (var k = 0; k < 8; k++) {
+      c = (c & 1) != 0 ? 0xEDB88320 ^ (c >> 1) : c >> 1;
+    }
+    return c;
+  });
+
+  static int _crc32(List<int> bytes) {
+    var c = 0xFFFFFFFF;
+    for (final b in bytes) {
+      c = _table[(c ^ b) & 0xff] ^ (c >> 8);
+    }
+    return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
+  }
+}

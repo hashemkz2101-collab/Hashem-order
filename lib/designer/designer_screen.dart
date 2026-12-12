@@ -1,0 +1,1003 @@
+// صفحهٔ طراحی لباس — ۱۲ مرحله
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../core/app_state.dart';
+import '../core/format.dart';
+import '../models/models.dart';
+import '../widgets/ui.dart';
+import 'asset_library.dart';
+import 'design_models.dart';
+import 'designer_logic.dart';
+import 'layout_engine.dart';
+import 'layout_painter.dart';
+import 'model_catalog.dart';
+import 'model_preset_dialog.dart';
+import 'print_export.dart';
+import 'size_rules.dart';
+import 'stages/common.dart';
+
+class DesignerScreen extends StatefulWidget {
+  const DesignerScreen({super.key, required this.state, required this.invoice, required this.garment});
+  final AppState state;
+  final Invoice invoice;
+  final Garment garment;
+
+  @override
+  State<DesignerScreen> createState() => _DesignerScreenState();
+}
+
+class _DesignerScreenState extends State<DesignerScreen> {
+  late GarmentDesign d;
+  AssetLibrary? _assets;
+  late DesignStore _store;
+  DesignSettings _settings = DesignSettings();
+  ModelPreset? _preset;
+  List<GarmentModel> _models = [];
+  List<PrintType> _printTypes = [];
+  bool _loading = true;
+  bool _dirty = false;
+  bool _advanced = false;
+  String _selected = '';
+  int _paintTick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = DesignStore(widget.state.db);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final db = widget.state.db;
+    final g = widget.garment;
+    final json = await db.loadDesignJson(g.id);
+    d = GarmentDesign.decode(g.id, json);
+    _assets = await AssetLibrary.load(db);
+    _settings = await _store.settings();
+    _models = await db.models(onlyActive: true);
+    _printTypes = await db.printTypes(onlyActive: true);
+    final fresh = d.modelId.isEmpty && d.sizes.bodyWidthCm == 0;
+    if (fresh) {
+      d.modelId = g.modelId;
+      d.modelCode = g.modelCode;
+      d.modelName = g.modelName;
+      d.sizes.printTypeId = g.printTypeId;
+      d.sizes.printTypeName = g.printTypeName;
+      d.sizes.computerPrint = _settings.isComputer(g.printTypeId, g.printTypeName);
+      d.tappe.code = g.mainCode;
+      d.tappe.janTak = g.jantak;
+      if (g.scarf && d.scarfExtraFee == 0) d.scarfExtraFee = _settings.scarfFee;
+    }
+    if (d.modelId.isNotEmpty) {
+      _preset = await _store.preset(d.modelId, hint: '${g.categoryName} ${d.modelName}');
+      if (fresh) DesignerLogic.applyModel(d, _preset!);
+    }
+    await _preload();
+    if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _preload() async {
+    final a = _assets;
+    if (a == null) return;
+    await a.preload(LayoutEngine.refsOf(d));
+    if (mounted) setState(() => _paintTick++);
+  }
+
+  void _changed([void Function()? f]) {
+    setState(() {
+      f?.call();
+      _dirty = true;
+    });
+    _preload();
+  }
+
+  Future<bool> _save({bool quiet = false}) async {
+    try {
+      await widget.state.db.saveDesignJson(
+        garmentId: widget.garment.id,
+        invoiceId: widget.invoice.id,
+        garmentCode: widget.garment.code,
+        status: d.status,
+        json: d.encode(),
+      );
+      if (mounted) setState(() => _dirty = false);
+      if (!quiet && mounted) showMessage(context, 'طرح ذخیره شد.');
+      return true;
+    } catch (e) {
+      if (mounted) showMessage(context, 'ذخیرهٔ طرح ممکن نشد: $e', error: true);
+      return false;
+    }
+  }
+
+  void _goto(DesignStage s) {
+    if (d.stage == DesignStage.sizes && s != DesignStage.sizes) {
+      final err = SizeRules.validate(d.sizes);
+      if (err.isNotEmpty) {
+        showMessage(context, err.first, error: true);
+        return;
+      }
+    }
+    setState(() {
+      d.stage = s;
+      _selected = '';
+      _advanced = false;
+    });
+    if (_dirty) _save(quiet: true);
+  }
+
+  LayoutEngine get _engine => LayoutEngine((k, c) => _assets?.metrics(k, c));
+
+  // ------------------------------------------------------------------ ساختار صفحه
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return Scaffold(appBar: AppBar(title: const Text('طراحی')), body: const Center(child: CircularProgressIndicator()));
+    }
+    final g = widget.garment;
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final nav = Navigator.of(context);
+        if (await _save(quiet: true)) nav.pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text('طراحی لباس ${faDigits(g.code)} — ${d.modelName.isEmpty ? g.modelName : d.modelName}'),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Center(child: StatusChip(DesignStatus.label(d.status))),
+            ),
+            IconButton(
+              tooltip: 'بازخوانی پوشه‌های تصاویر',
+              onPressed: () async {
+                _assets?.rescan();
+                await _preload();
+              },
+              icon: const Icon(Icons.refresh),
+            ),
+            TextButton.icon(
+              onPressed: _dirty ? () => _save() : null,
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('ذخیره'),
+            ),
+          ],
+        ),
+        body: Row(children: [
+          SizedBox(width: 190, child: _stageList()),
+          const VerticalDivider(width: 1),
+          SizedBox(
+            width: 520,
+            child: ListView(padding: const EdgeInsets.all(12), children: [
+              Text(d.stage.label, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              ..._editor(),
+              const SizedBox(height: 12),
+              _navButtons(),
+            ]),
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: _preview()),
+        ]),
+      ),
+    );
+  }
+
+  Widget _stageList() {
+    return ListView(children: [
+      for (final s in DesignStage.values)
+        ListTile(
+          dense: true,
+          selected: s == d.stage,
+          selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+          leading: CircleAvatar(radius: 12, child: Text(faDigits(s.index + 1), style: const TextStyle(fontSize: 11))),
+          title: Text(s.label),
+          subtitle: DesignerLogic.stageDesigned(d, s) ? null : const Text('فقط توضیحات', style: TextStyle(fontSize: 11)),
+          onTap: () => _goto(s),
+        ),
+    ]);
+  }
+
+  Widget _navButtons() {
+    final i = d.stage.index;
+    return Row(children: [
+      if (i > 0)
+        OutlinedButton.icon(
+          onPressed: () => _goto(DesignStage.values[i - 1]),
+          icon: const Icon(Icons.arrow_forward),
+          label: const Text('مرحلهٔ قبل'),
+        ),
+      const Spacer(),
+      if (i < DesignStage.values.length - 1)
+        FilledButton.icon(
+          onPressed: () => _goto(DesignStage.values[i + 1]),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('مرحلهٔ بعد'),
+        ),
+    ]);
+  }
+
+  List<Widget> _editor() {
+    if (!DesignerLogic.stageDesigned(d, d.stage)) return _notesOnly();
+    switch (d.stage) {
+      case DesignStage.sizes:
+        return _sizesEditor();
+      case DesignStage.tappe:
+        return _tappeEditor();
+      case DesignStage.model:
+        return _modelEditor();
+      case DesignStage.sleeve:
+        return _stackEditor(d.sleeve, isSleeve: true);
+      case DesignStage.pants:
+        return _stackEditor(d.pants, isPants: true);
+      case DesignStage.jig:
+        return _jigEditor();
+      case DesignStage.trim:
+        return _trimEditor(d.frontTrim, front: true);
+      case DesignStage.pendol:
+        return _pendolEditor();
+      case DesignStage.back:
+        return _backEditor();
+      case DesignStage.tak:
+        return _stackEditor(d.tak, isTak: true);
+      case DesignStage.scarf:
+        return _scarfEditor();
+      case DesignStage.review:
+        return _reviewEditor();
+    }
+  }
+
+  List<Widget> _notesOnly() => [
+        const Text('در چاپ دستی فقط آستین طراحی می‌شود. توضیحات این بخش را بنویسید.'),
+        const SizedBox(height: 8),
+        TextValueField(
+          key: ValueKey('note-${d.stage.name}'),
+          label: 'توضیحات ${d.stage.label}',
+          value: d.notes[d.stage.name] ?? '',
+          ltr: false,
+          maxLines: 6,
+          onChanged: (v) => _changed(() => d.notes[d.stage.name] = v),
+        ),
+      ];
+
+  // ------------------------------------------------------------------ ۱. اندازه‌ها
+
+  List<Widget> _sizesEditor() {
+    final s = d.sizes;
+    final range = s.hasBody ? SizeRules.rangeFor(_settings.ranges, s.bodyLengthCm) : null;
+    void upd(void Function() f) => _changed(() {
+          f();
+          DesignerLogic.applySizes(d, _settings);
+        });
+    final errors = s.hasBody ? SizeRules.validate(s) : const <String>[];
+    return [
+      StageSection(title: 'سایز پارچه', children: [
+        wrapFields([
+          NumField(label: 'عرض بدن', suffix: 'cm', value: s.bodyWidthCm, onChanged: (v) => upd(() => s.bodyWidthCm = v)),
+          NumField(label: 'طول بدن', suffix: 'cm', value: s.bodyLengthCm, onChanged: (v) => upd(() => s.bodyLengthCm = v)),
+          NumField(label: 'عرض جیب', suffix: 'cm', value: s.pocketWidthCm, onChanged: (v) => upd(() => s.pocketWidthCm = v)),
+          NumField(label: 'طول جیب', suffix: 'cm', value: s.pocketLengthCm, onChanged: (v) => upd(() => s.pocketLengthCm = v)),
+        ]),
+      ]),
+      StageSection(title: 'زیح (جیگ) و یقه — خودکار بر اساس اندازهٔ بدن', children: [
+        wrapFields([
+          FilterChip(label: const Text('زیح خودکار'), selected: s.autoJig, onSelected: (v) => upd(() => s.autoJig = v)),
+          NumField(label: 'عرض زیح', suffix: 'cm', value: s.jigWidthCm, enabled: !s.autoJig,
+              onChanged: (v) => upd(() => s.jigWidthCm = v)),
+          NumField(label: 'طول زیح', suffix: 'cm', value: s.jigLengthCm, enabled: !s.autoJig,
+              onChanged: (v) => upd(() => s.jigLengthCm = v)),
+        ]),
+        const SizedBox(height: 8),
+        wrapFields([
+          FilterChip(label: const Text('یقه خودکار'), selected: s.autoCollar, onSelected: (v) => upd(() => s.autoCollar = v)),
+          NumField(label: 'عرض یقه', suffix: 'cm', value: s.collarWidthCm, enabled: !s.autoCollar,
+              onChanged: (v) => upd(() {
+                    s.collarWidthCm = v;
+                    s.collarLengthCm = SizeRules.round1(SizeRules.collarDepthFor(v));
+                  })),
+          NumField(label: 'طول یقه', suffix: 'cm', value: s.collarLengthCm, enabled: !s.autoCollar,
+              onChanged: (v) => upd(() => s.collarLengthCm = v)),
+        ]),
+        if (range != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'رنج طول ${faDigits(fmtNum(range.minBodyLengthCm))} تا ${faDigits(fmtNum(range.maxBodyLengthCm))}: '
+              'آستین ${faDigits(fmtNum(range.sleeveWidthCm))}×${faDigits(fmtNum(range.sleeveLengthCm))}، '
+              'شلوار ${faDigits(fmtNum(range.pantsWidthCm))}×${faDigits(fmtNum(range.pantsLengthCm))}، '
+              'تک ${faDigits(fmtNum(range.takWidthCm))}×${faDigits(fmtNum(range.takLengthCm))}',
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ),
+      ]),
+      StageSection(title: 'نوع چاپ', children: [
+        DropdownButtonFormField<String>(
+          value: _printTypes.any((p) => p.id == s.printTypeId) ? s.printTypeId : null,
+          decoration: const InputDecoration(labelText: 'نوع چاپ'),
+          items: [
+            for (final p in _printTypes)
+              DropdownMenuItem(value: p.id, child: Text('${p.name} (${money(p.extraPrice)})')),
+          ],
+          onChanged: (id) => _changed(() {
+            final p = _printTypes.firstWhere((e) => e.id == id);
+            s.printTypeId = p.id;
+            s.printTypeName = p.name;
+            s.computerPrint = _settings.isComputer(p.id, p.name);
+          }),
+        ),
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('طراحی کامل (چاپ کامپیوتری)'),
+          subtitle: const Text('در چاپ دستی فقط آستین طراحی می‌شود و بقیهٔ بخش‌ها توضیحات دارند.'),
+          value: s.computerPrint,
+          onChanged: (v) => _changed(() => s.computerPrint = v),
+        ),
+      ]),
+      for (final e in errors) Text('• $e', style: const TextStyle(color: Colors.red)),
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۲. تپه
+
+  List<Widget> _tappeEditor() {
+    final t = d.tappe;
+    void upd(void Function() f) => _changed(() {
+          f();
+          DesignerLogic.syncTappe(d, _settings);
+          if (_preset != null && d.sleeve.rows.isNotEmpty) {
+            // کپ آستین که از تپه می‌آید به‌روز شود
+            final cap = d.sleeve.rows.lastWhere((r) => r.isCap, orElse: () => DecorationRow());
+            if (cap.isCap && !cap.fixed && t.code.isNotEmpty) cap.code = t.code;
+          }
+        });
+    final path = _assets?.pathFor(AssetKind.tappe, t.code);
+    return [
+      StageSection(title: 'کد تپه', children: [
+        TextValueField(key: const ValueKey('tappe'), label: 'کد تپه', value: t.code, width: 160, onChanged: (v) => upd(() => t.code = v)),
+        const SizedBox(height: 8),
+        Container(
+          height: 180,
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Colors.black12)),
+          alignment: Alignment.center,
+          child: path == null
+              ? Text(t.code.isEmpty ? 'کد تپه را وارد کنید' : 'تصویر «${t.code}» در پوشهٔ تپه‌ها پیدا نشد',
+                  style: const TextStyle(color: Colors.black54))
+              : Image.file(File(path), fit: BoxFit.contain),
+        ),
+      ]),
+      StageSection(title: 'جان‌تک', children: [
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('جان‌تک دارد'),
+          value: t.janTak,
+          onChanged: (v) => upd(() => t.janTak = v ?? false),
+        ),
+        if (t.janTak)
+          wrapFields([
+            TextValueField(key: const ValueKey('jtc'), label: 'کد جان‌تک', value: t.janTakCode, width: 120,
+                onChanged: (v) => upd(() => t.janTakCode = v)),
+            SizedBox(width: 160, child: _moneyField('مبلغ جان‌تک', t.janTakFee, (v) => upd(() => t.janTakFee = v))),
+          ]),
+        TextValueField(key: const ValueKey('jtn'), label: 'توضیحات جان‌تک', value: t.janTakNote, ltr: false,
+            onChanged: (v) => _changed(() => t.janTakNote = v)),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('سرکوپگ'),
+          value: t.sarkopag,
+          onChanged: (v) => _changed(() => t.sarkopag = v ?? false),
+        ),
+      ]),
+      StageSection(title: 'ول', children: [
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('ول دارد'),
+          value: t.vol,
+          onChanged: (v) => upd(() => t.vol = v ?? false),
+        ),
+        if (t.vol)
+          wrapFields([
+            TextValueField(key: const ValueKey('vc'), label: 'کد ول', value: t.volCode, width: 120,
+                onChanged: (v) => upd(() => t.volCode = v)),
+            SizedBox(width: 160, child: _moneyField('مبلغ ول', t.volFee, (v) => upd(() => t.volFee = v))),
+            SizedBox(width: 160, child: _moneyField('مبلغ اضافه ول', t.volExtraFee, (v) => upd(() => t.volExtraFee = v))),
+          ]),
+      ]),
+    ];
+  }
+
+  Widget _moneyField(String label, int value, ValueChanged<int> onChanged) => NumField(
+        key: ValueKey('money-$label'),
+        label: label,
+        suffix: 'تومان',
+        value: value.toDouble(),
+        width: 160,
+        onChanged: (v) => onChanged(v.round()),
+      );
+
+  // ------------------------------------------------------------------ ۳. مدل
+
+  List<Widget> _modelEditor() {
+    final p = _preset;
+    final current = _models.where((m) => m.id == d.modelId).firstOrNull;
+    return [
+      StageSection(
+        title: 'انتخاب مدل',
+        actions: [
+          if (current != null)
+            TextButton.icon(
+              onPressed: () => _editPreset(current),
+              icon: const Icon(Icons.tune),
+              label: const Text('تعریف ابزارهای مدل'),
+            ),
+        ],
+        children: [
+          DropdownButtonFormField<String>(
+            value: current?.id,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'مدل'),
+            items: [
+              for (final m in _models) DropdownMenuItem(value: m.id, child: Text('${faDigits(m.code)} — ${m.name}')),
+            ],
+            onChanged: (id) async {
+              final m = _models.firstWhere((e) => e.id == id);
+              final preset = await _store.preset(m.id, hint: m.name);
+              _changed(() {
+                d.modelId = m.id;
+                d.modelCode = m.code;
+                d.modelName = m.name;
+                d.variableCodes = [];
+                _preset = preset;
+                DesignerLogic.applyModel(d, preset);
+                DesignerLogic.takFromSleeve(d);
+              });
+            },
+          ),
+          if (p != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('دسته: ${p.category.label} — ${faDigits(p.sleeveSlots.length)} ابزار آستین، '
+                  '${faDigits(p.variableIndexes.length)} متغیر',
+                  style: const TextStyle(color: Colors.black54)),
+            ),
+        ],
+      ),
+      if (p != null)
+        StageSection(title: 'ابزارهای متغیر مدل', children: [
+          const Text('با وارد کردن کدهای متغیر، آستین خودکار طراحی می‌شود.', style: TextStyle(color: Colors.black54)),
+          const SizedBox(height: 8),
+          for (var k = 0; k < p.variableIndexes.length; k++) _variableField(p, k),
+          const SizedBox(height: 8),
+          Text('ابزارهای ثابت: ${p.sleeveSlots.where((s) => s.fixed).map((s) => s.code).join('، ')}',
+              style: const TextStyle(color: Colors.brown)),
+        ]),
+    ];
+  }
+
+  Widget _variableField(ModelPreset p, int k) {
+    final slot = p.sleeveSlots[p.variableIndexes[k]];
+    while (d.variableCodes.length <= k) {
+      d.variableCodes.add('');
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(children: [
+        SizedBox(width: 150, child: Text('جایگاه ${faDigits(p.variableIndexes[k] + 1)}${slot.isCap ? ' (کپ)' : ''}')),
+        TextValueField(
+          key: ValueKey('var-$k-${d.modelId}'),
+          label: slot.code.isEmpty ? 'کد' : 'کد (پیش‌فرض ${slot.code})',
+          value: d.variableCodes[k],
+          width: 160,
+          onChanged: (v) => _changed(() {
+            d.variableCodes[k] = v;
+            DesignerLogic.applyModel(d, p);
+            DesignerLogic.takFromSleeve(d);
+          }),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _editPreset(GarmentModel m) async {
+    final p = _preset ?? await _store.preset(m.id, hint: m.name);
+    if (!mounted) return;
+    final res = await showModelPresetDialog(context, preset: p, title: m.name, catalog: _settings.catalog);
+    if (res == null) return;
+    await _store.savePreset(res);
+    _changed(() {
+      _preset = res;
+      DesignerLogic.applyModel(d, res);
+      DesignerLogic.takFromSleeve(d);
+    });
+  }
+
+  // ------------------------------------------------------------------ ۴، ۵، ۱۰. آستین، شلوار، تک
+
+  List<Widget> _stackEditor(StackSection s, {bool isSleeve = false, bool isPants = false, bool isTak = false}) {
+    void upd() => _changed(() {
+          if (isSleeve) DesignerLogic.takFromSleeve(d);
+        });
+    return [
+      StageSection(
+        title: 'ابزارها (از پایین بوم به بالا)',
+        actions: [
+          if (isPants)
+            TextButton.icon(
+              onPressed: () => _changed(() => DesignerLogic.pantsFromSleeve(d)),
+              icon: const Icon(Icons.download),
+              label: const Text('ابزارهای آستین'),
+            ),
+          if (isTak)
+            TextButton.icon(
+              onPressed: () => _changed(() => DesignerLogic.takFromFrontDaman(d)),
+              icon: const Icon(Icons.download),
+              label: const Text('دامن جلو'),
+            ),
+          if (!isTak)
+            FilterChip(
+              label: const Text('تنظیمات تکمیلی'),
+              selected: _advanced,
+              onSelected: (v) => setState(() => _advanced = v),
+            ),
+        ],
+        children: [
+          wrapFields([
+            NumField(label: 'عرض بوم', suffix: 'cm', value: s.widthCm, onChanged: (v) => _changed(() => s.widthCm = v)),
+            NumField(label: 'طول بوم', suffix: 'cm', value: s.heightCm, onChanged: (v) => _changed(() => s.heightCm = v)),
+          ]),
+          const SizedBox(height: 8),
+          RowsEditor(
+            rows: s.rows,
+            onChanged: upd,
+            advanced: _advanced || isTak || isPants,
+            selectedId: _selected,
+            onSelect: (id) => setState(() => _selected = id),
+            showRepeatGap: _advanced,
+          ),
+        ],
+      ),
+      if (isTak)
+        const Text('جان‌تک و ول تک همیشه از تنظیمات آستین گرفته می‌شود.', style: TextStyle(color: Colors.black54))
+      else ...[
+        StageSection(
+          title: 'جان‌تک',
+          actions: [
+            Switch(
+              value: s.janTak.enabled,
+              onChanged: d.tappe.janTak ? (v) => _changed(() => s.janTak.enabled = v) : null,
+            ),
+          ],
+          children: [
+            if (!d.tappe.janTak)
+              const Text('برای فعال شدن، در مرحلهٔ تپه تیک جان‌تک را بزنید.', style: TextStyle(color: Colors.black54))
+            else if (s.janTak.enabled)
+              JanTakEditor(config: s.janTak, onChanged: upd),
+            if (s.janTak.enabled) const Text('روی بوم می‌توانید گروه جان‌تک را با کشیدن افقی جابه‌جا کنید.',
+                style: TextStyle(color: Colors.black54, fontSize: 12)),
+          ],
+        ),
+        StageSection(
+          title: 'ول',
+          actions: [
+            Switch(value: s.vol.enabled, onChanged: d.tappe.vol ? (v) => _changed(() => s.vol.enabled = v) : null),
+          ],
+          children: [
+            if (!d.tappe.vol)
+              const Text('برای فعال شدن، در مرحلهٔ تپه تیک ول را بزنید.', style: TextStyle(color: Colors.black54))
+            else if (s.vol.enabled)
+              VolEditor(config: s.vol, onChanged: upd),
+          ],
+        ),
+      ],
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۶. جیگ
+
+  List<Widget> _jigEditor() {
+    final j = d.jig;
+    return [
+      StageSection(title: 'تویی و ابزار وسط', children: [
+        wrapFields([
+          TextValueField(key: const ValueKey('tahi'), label: 'کد تویی', value: j.tahiCode, width: 120,
+              onChanged: (v) => _changed(() => j.tahiCode = v)),
+          TextValueField(key: const ValueKey('jc'), label: 'ابزار وسط زیح', value: j.centerCode, width: 120,
+              onChanged: (v) => _changed(() => j.centerCode = v)),
+          NumField(label: 'شروع تویی از بالای جیگ', suffix: 'cm', value: j.tahiTopCm, width: 150, step: 0.5,
+              onChanged: (v) => _changed(() => j.tahiTopCm = v)),
+          NumField(label: 'تهی از کف جیگ', suffix: 'mm', value: j.tahiBottomGapMm, width: 130, step: 1,
+              onChanged: (v) => _changed(() => j.tahiBottomGapMm = v)),
+        ]),
+      ]),
+      StageSection(
+        title: 'ابزارهای کنار تویی (از اول آستین)',
+        actions: [
+          TextButton.icon(
+            onPressed: _preset == null ? null : () => _changed(() => DesignerLogic.jigFromSleeve(d, _preset!)),
+            icon: const Icon(Icons.download),
+            label: const Text('دریافت از آستین'),
+          ),
+        ],
+        children: [
+          RowsEditor(rows: j.tahiSideRows, onChanged: () => _changed(), advanced: true, allowCap: false,
+              selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+        ],
+      ),
+      StageSection(title: 'ابزارهای کنار زیح (از آخر آستین، بدون کپ)', children: [
+        RowsEditor(rows: j.edgeRows, onChanged: () => _changed(), advanced: true, allowCap: false,
+            maxRows: _preset?.jigEdgeCount, selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+      ]),
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۷. رکب و دامن
+
+  List<Widget> _trimEditor(BodyTrim t, {required bool front}) {
+    final rk = t.rekab;
+    return [
+      StageSection(title: 'دامن (ابزارها افقی، از کف به بالا)', children: [
+        NumField(label: 'فاصله از کف', suffix: 'mm', value: t.damanFloorMm, width: 120, step: 1,
+            onChanged: (v) => _changed(() => t.damanFloorMm = v)),
+        const SizedBox(height: 8),
+        RowsEditor(rows: t.daman, onChanged: () => _changed(), advanced: true,
+            maxRows: _preset?.damanToolCount == null ? 12 : 12,
+            allowMirror: true,
+            selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+      ]),
+      StageSection(title: 'رکب (ابزارها عمودی، از کنار زیح به بیرون؛ چپ و راست قرینه)', children: [
+        RowsEditor(rows: rk.rows, onChanged: () => _changed(), advanced: true, allowCap: false,
+            gapLabel: 'فاصله افقی', maxRows: 12,
+            allowMirror: true,
+            selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+        const SizedBox(height: 8),
+        wrapFields([
+          NumField(label: 'فاصله کل رکب', suffix: 'mm', value: rk.innerOffsetMm, allowNegative: true, step: 1, width: 110,
+              onChanged: (v) => _changed(() => rk.innerOffsetMm = v)),
+          NumField(label: 'بالا/پایین نوار', suffix: 'mm', value: rk.topOffsetMm, allowNegative: true, step: 5, width: 110,
+              onChanged: (v) => _changed(() => rk.topOffsetMm = v)),
+          NumField(label: 'فاصله از کپ', suffix: 'mm', value: rk.capGapMm, allowNegative: true, step: 1, width: 110,
+              onChanged: (v) => _changed(() => rk.capGapMm = v)),
+          TextValueField(key: ValueKey('rkcap-$front'), label: 'کپ رکب', value: rk.capCode, width: 100,
+              onChanged: (v) => _changed(() => rk.capCode = v)),
+          NumField(label: 'فاصله بین کپ‌ها', suffix: 'mm', value: rk.capRepeatGapMm, allowNegative: true, width: 120,
+              onChanged: (v) => _changed(() => rk.capRepeatGapMm = v)),
+        ]),
+        const Text('روی بوم نوار رکب را با کشیدن عمودی بالا و پایین ببرید.',
+            style: TextStyle(color: Colors.black54, fontSize: 12)),
+      ]),
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۸. پندول
+
+  List<Widget> _pendolEditor() {
+    final p = d.pendol;
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('پندول (جیب جلو) دارد'),
+        value: p.enabled,
+        onChanged: (v) => _changed(() => p.enabled = v),
+      ),
+      if (p.enabled) ...[
+        StageSection(title: 'اندازه', children: [
+          wrapFields([
+            NumField(label: 'عرض جیب', suffix: 'cm', value: d.sizes.pocketWidthCm,
+                onChanged: (v) => _changed(() => d.sizes.pocketWidthCm = v)),
+            NumField(label: 'طول جیب', suffix: 'cm', value: d.sizes.pocketLengthCm,
+                onChanged: (v) => _changed(() => d.sizes.pocketLengthCm = v)),
+            NumField(label: 'ارتفاع مثلث', suffix: 'cm', value: p.triangleHeightCm, step: 0.5,
+                onChanged: (v) => _changed(() => p.triangleHeightCm = v)),
+            NumField(label: 'فاصله از کف', suffix: 'cm', value: p.floorCm, step: 0.5,
+                onChanged: (v) => _changed(() => p.floorCm = v)),
+          ]),
+        ]),
+        StageSection(title: 'ابزارهای مربع پندول (از لبه به داخل)', children: [
+          const Text('این ابزارها فقط دور مربع پایین پندول حلقه می‌زنند؛ مثلث بالای آن جدا است.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
+          const SizedBox(height: 6),
+          RowsEditor(rows: p.rows, onChanged: () => _changed(), advanced: true, allowCap: false,
+              selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+        ]),
+        StageSection(title: 'مثلث پندول', children: [
+          TextValueField(key: const ValueKey('ptri'), label: 'کد الگوی مثلث (پوشهٔ تپه‌ها)', value: p.triangleCode, width: 160,
+              onChanged: (v) => _changed(() => p.triangleCode = v)),
+        ]),
+        StageSection(title: 'کودوک و انتها', children: [
+          wrapFields([
+            SizedBox(
+              width: 160,
+              child: DropdownButtonFormField<PendolEnding>(
+                value: p.ending,
+                decoration: const InputDecoration(labelText: 'انتهای پندول'),
+                items: [for (final e in PendolEnding.values) DropdownMenuItem(value: e, child: Text(e.label))],
+                onChanged: (v) => _changed(() => p.ending = v ?? p.ending),
+              ),
+            ),
+            TextValueField(key: const ValueKey('kodok'), label: 'کد کودوک', value: p.kodokCode, width: 100,
+                onChanged: (v) => _changed(() => p.kodokCode = v)),
+            NumField(label: 'تعداد کودوک', value: p.kodokCount.toDouble(), step: 1,
+                onChanged: (v) => _changed(() => p.kodokCount = v.round().clamp(0, 20))),
+            NumField(label: 'فاصله کودوک‌ها', suffix: 'mm', value: p.kodokGapMm, allowNegative: true,
+                onChanged: (v) => _changed(() => p.kodokGapMm = v)),
+          ]),
+          const SizedBox(height: 8),
+          TextValueField(key: const ValueKey('pnote'), label: 'توضیحات پندول', value: p.note, ltr: false,
+              onChanged: (v) => _changed(() => p.note = v)),
+        ]),
+      ],
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۹. پشت بدن
+
+  List<Widget> _backEditor() {
+    return [
+      Row(children: [
+        Expanded(
+          child: NumField(label: 'عمق یقهٔ پشت', suffix: 'cm', value: d.backCollarDepthCm, step: 0.5,
+              onChanged: (v) => _changed(() => d.backCollarDepthCm = v)),
+        ),
+        FilledButton.tonalIcon(
+          onPressed: () => _changed(() => DesignerLogic.backFromFront(d)),
+          icon: const Icon(Icons.download),
+          label: const Text('رکب و دامن جلو'),
+        ),
+      ]),
+      StageSection(
+        title: 'ابزارهای کنار یقهٔ پشت',
+        actions: [
+          TextButton.icon(
+            onPressed: () => _changed(() => DesignerLogic.backCollarFromFrontJig(d)),
+            icon: const Icon(Icons.download),
+            label: const Text('دریافت از کنار تویی جلو'),
+          ),
+        ],
+        children: [
+          RowsEditor(rows: d.backCollarRows, onChanged: () => _changed(), advanced: true, allowCap: false,
+              selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+        ],
+      ),
+      const SizedBox(height: 8),
+      ..._trimEditor(d.backTrim, front: false),
+      StageSection(
+        title: 'جان‌تک',
+        actions: [
+          Switch(
+              value: d.backJanTak.enabled,
+              onChanged: d.tappe.janTak ? (v) => _changed(() {
+                    d.backJanTak.enabled = v;
+                    if (v && d.backJanTak.code.isEmpty) d.backJanTak = d.sleeve.janTak.clone()..enabled = true;
+                  }) : null),
+        ],
+        children: [if (d.backJanTak.enabled) JanTakEditor(config: d.backJanTak, onChanged: () => _changed())],
+      ),
+      StageSection(
+        title: 'ول',
+        actions: [
+          Switch(
+              value: d.backVol.enabled,
+              onChanged: d.tappe.vol ? (v) => _changed(() {
+                    d.backVol.enabled = v;
+                    if (v && d.backVol.rows.every((r) => r.code.isEmpty)) d.backVol = d.sleeve.vol.clone()..enabled = true;
+                  }) : null),
+        ],
+        children: [if (d.backVol.enabled) VolEditor(config: d.backVol, onChanged: () => _changed())],
+      ),
+    ];
+  }
+
+  // ------------------------------------------------------------------ ۱۱. روسری
+
+  List<Widget> _scarfEditor() => [
+        if (!widget.garment.scarf)
+          const Text('در فاکتور برای این لباس روسری انتخاب نشده است.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 8),
+        TextValueField(key: const ValueKey('scarf'), label: 'توضیحات روسری', value: d.scarfNote, ltr: false, maxLines: 5,
+            onChanged: (v) => _changed(() => d.scarfNote = v)),
+        const SizedBox(height: 8),
+        _moneyField('مبلغ اضافی روسری', d.scarfExtraFee, (v) => _changed(() => d.scarfExtraFee = v)),
+      ];
+
+  // ------------------------------------------------------------------ ۱۲. بازبینی
+
+  List<Widget> _reviewEditor() {
+    final warnings = DesignerLogic.review(d);
+    return [
+      StageSection(title: 'خلاصه', children: [
+        KeyValue('مدل', '${faDigits(d.modelCode)} ${d.modelName}'),
+        KeyValue('اندازهٔ بدن', '${faDigits(fmtNum(d.sizes.bodyWidthCm))} × ${faDigits(fmtNum(d.sizes.bodyLengthCm))}'),
+        KeyValue('نوع چاپ', '${d.sizes.printTypeName} ${d.sizes.computerPrint ? '(طراحی کامل)' : '(دستی)'}'),
+        KeyValue('تپه', faDigits(d.tappe.code)),
+        KeyValue('مبالغ اضافه (جان‌تک، ول، روسری)', money(d.extrasTotal)),
+      ]),
+      if (warnings.isNotEmpty)
+        StageSection(title: 'هشدارها', children: [
+          for (final w in warnings) Text('• $w', style: const TextStyle(color: Colors.red)),
+        ]),
+      StageSection(title: 'خروجی چاپ', children: [
+        const Text('همهٔ بخش‌های طراحی‌شده با ۵ سانتی‌متر فاصله، در عرض کاغذ رول کنار هم چیده و در یک فایل ذخیره می‌شوند.',
+            style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 8),
+        NumField(label: 'عرض کاغذ رول', suffix: 'cm', value: d.paperWidthCm, width: 150,
+            onChanged: (v) => _changed(() => d.paperWidthCm = v)),
+        if (d.exportedFiles.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          for (final f in d.exportedFiles) Text(f, textDirection: TextDirection.ltr, style: const TextStyle(fontSize: 12)),
+        ],
+      ]),
+      Row(children: [
+        if (d.status == DesignStatus.approved)
+          OutlinedButton(
+            onPressed: () => _changed(() => d.status = DesignStatus.draft),
+            child: const Text('برگرداندن به پیش‌نویس'),
+          ),
+        const Spacer(),
+        FilledButton.icon(
+          onPressed: warnings.isEmpty ? _approve : null,
+          icon: const Icon(Icons.print),
+          label: const Text('تأیید و خروجی چاپ'),
+        ),
+      ]),
+    ];
+  }
+
+  Map<String, CanvasLayout> _allLayouts() {
+    final e = _engine;
+    final m = <String, CanvasLayout>{'sleeve': e.stackSection(d.sleeve, 'آستین')};
+    if (d.sizes.computerPrint) {
+      m['pants'] = e.stackSection(d.pants, 'شلوار');
+      m['front'] = e.front(d);
+      m['back'] = e.back(d);
+      m['tak'] = e.stackSection(d.tak, 'تک');
+    }
+    return m;
+  }
+
+  Future<void> _approve() async {
+    final folder = _assets?.printOutputFolder;
+    if (folder == null) {
+      showMessage(context, 'ابتدا پوشهٔ «خروجی چاپ» را در تنظیمات، پوشه‌های طراحی انتخاب کنید.', error: true);
+      return;
+    }
+    if (d.paperWidthCm <= 0) {
+      showMessage(context, 'عرض کاغذ رول را در مرحلهٔ بازبینی وارد کنید.', error: true);
+      return;
+    }
+    final path = await guard(
+      context,
+      () => PrintExport.exportCombinedRoll(
+        layouts: _allLayouts(),
+        garmentCode: widget.garment.code,
+        assets: _assets!,
+        folder: folder,
+        paperWidthCm: d.paperWidthCm,
+      ),
+    );
+    if (path == null) return;
+    _changed(() {
+      d.status = DesignStatus.approved;
+      d.approvedAt = nowIso();
+      d.exportedFiles = [path];
+    });
+    await _save(quiet: true);
+    if (mounted) showMessage(context, 'فایل چاپ رول ذخیره شد.');
+  }
+
+  // ------------------------------------------------------------------ پیش‌نمایش
+
+  Widget _preview() {
+    final a = _assets!;
+    final e = _engine;
+    switch (d.stage) {
+      case DesignStage.tappe:
+      case DesignStage.scarf:
+        return const Center(child: Text('پیش‌نمایش ندارد', style: TextStyle(color: Colors.black45)));
+      case DesignStage.review:
+        final all = _allLayouts();
+        return GridView.extent(
+          maxCrossAxisExtent: 320,
+          padding: const EdgeInsets.all(12),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          children: [
+            for (final l in all.values)
+              Column(children: [
+                Text(l.title),
+                Expanded(child: _CanvasView(layout: l, assets: a, tick: _paintTick)),
+              ]),
+          ],
+        );
+      default:
+        break;
+    }
+    if (!DesignerLogic.stageDesigned(d, d.stage)) {
+      return const Center(child: Text('در چاپ دستی این بخش طراحی نمی‌شود.', style: TextStyle(color: Colors.black45)));
+    }
+    final CanvasLayout l;
+    void Function(Offset)? drag;
+    switch (d.stage) {
+      case DesignStage.sizes:
+        l = e.front(d, withTrim: false, withPendol: false);
+      case DesignStage.model:
+      case DesignStage.sleeve:
+        l = e.stackSection(d.sleeve, 'آستین');
+        if (d.sleeve.janTak.enabled) {
+          drag = (o) => _changed(() {
+                d.sleeve.janTak.offsetXMm += o.dx * 10;
+                DesignerLogic.takFromSleeve(d);
+              });
+        }
+      case DesignStage.pants:
+        l = e.stackSection(d.pants, 'شلوار');
+        if (d.pants.janTak.enabled) drag = (o) => _changed(() => d.pants.janTak.offsetXMm += o.dx * 10);
+      case DesignStage.jig:
+        l = e.front(d, withTrim: false, withPendol: false);
+      case DesignStage.trim:
+        l = e.front(d, withPendol: false);
+        drag = (o) => _changed(() => d.frontTrim.rekab.topOffsetMm += o.dy * 10);
+      case DesignStage.pendol:
+        l = e.front(d);
+      case DesignStage.back:
+        l = e.back(d);
+        drag = (o) => _changed(() => d.backTrim.rekab.topOffsetMm += o.dy * 10);
+      case DesignStage.tak:
+        l = e.stackSection(d.tak, 'تک');
+      default:
+        l = e.front(d);
+    }
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Text('${l.title} — ${faDigits(fmtNum(l.widthCm))} × ${faDigits(fmtNum(l.heightCm))} سانتی‌متر'),
+      ),
+      for (final w in l.warnings) Text(w, style: const TextStyle(color: Colors.red)),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: _CanvasView(layout: l, assets: a, selectedTag: _selected, onDragCm: drag, tick: _paintTick),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// نمایش بوم با مقیاس مناسب فضای موجود؛ کشیدن موس (سانتی‌متر) را گزارش می‌کند
+class _CanvasView extends StatelessWidget {
+  const _CanvasView({required this.layout, required this.assets, this.selectedTag = '', this.onDragCm, this.tick = 0});
+  final CanvasLayout layout;
+  final AssetLibrary assets;
+  final String selectedTag;
+  final void Function(Offset deltaCm)? onDragCm;
+  final int tick;
+
+  @override
+  Widget build(BuildContext context) {
+    if (layout.widthCm <= 0 || layout.heightCm <= 0) {
+      return const Center(child: Text('ابتدا اندازه‌ها را وارد کنید.', style: TextStyle(color: Colors.black45)));
+    }
+    return LayoutBuilder(builder: (context, c) {
+      final scale = [c.maxWidth / layout.widthCm, c.maxHeight / layout.heightCm].reduce((a, b) => a < b ? a : b);
+      final size = Size(layout.widthCm * scale, layout.heightCm * scale);
+      final paint = CustomPaint(
+        size: size,
+        painter: LayoutPainter(layout: layout, assets: assets, scale: scale, selectedTag: selectedTag, repaintKey: tick),
+      );
+      return Center(
+        child: onDragCm == null
+            ? paint
+            : MouseRegion(
+                cursor: SystemMouseCursors.move,
+                child: GestureDetector(
+                  onPanUpdate: (dt) => onDragCm!(dt.delta / scale),
+                  child: paint,
+                ),
+              ),
+      );
+    });
+  }
+}
