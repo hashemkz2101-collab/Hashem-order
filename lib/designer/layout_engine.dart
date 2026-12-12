@@ -371,58 +371,143 @@ class LayoutEngine {
     return ringPolygon(out, rows, poly, openEdges: {if (_sideIndex[openSide] != null) _sideIndex[openSide]!}, outward: outward);
   }
 
+  /// ابزارهای دور یک مسیر باز (چندخطی). ابزار سمت چپِ جهت حرکت قرار می‌گیرد؛ هر ردیف با
+  /// فاصلهٔ خودش از ردیف قبلی. گوشه‌های میانی با زاویهٔ واقعی (۴۵ درجه برای ۹۰) بریده می‌شوند و
+  /// دو سر مسیر صاف (عمود) تمام می‌شود. خروجی: مجموع ضخامت و فاصله‌ها.
+  double ringPolyline(CanvasLayout out, List<DecorationRow> rows, List<Offset> pts) {
+    final n = pts.length - 1; // تعداد پاره‌خط
+    if (n < 1) return 0;
+    final u = [for (var i = 0; i < n; i++) (pts[i + 1] - pts[i]) / (pts[i + 1] - pts[i]).distance];
+    // برای هر راس میانی: علامت و تانژانت نیم‌زاویهٔ چرخش
+    final eps = List<double>.filled(n + 1, 0);
+    final tn = List<double>.filled(n + 1, 0);
+    for (var j = 1; j < n; j++) {
+      final a = u[j - 1], b = u[j];
+      final cross = a.dx * b.dy - a.dy * b.dx;
+      final dot = a.dx * b.dx + a.dy * b.dy;
+      final turn = math.atan2(cross, dot).abs();
+      tn[j] = math.tan(turn / 2);
+      eps[j] = cross > 0 ? -1 : 1; // چرخش به راست = ابزار سمت بیرونِ گوشه
+      if (cross.abs() < 1e-9) tn[j] = 0;
+    }
+    var inset = 0.0;
+    for (final row in rows) {
+      if (!row.enabled) continue;
+      inset += row.gapMm / 10;
+      final h = rowHeight(row);
+      if (row.code.trim().isNotEmpty) {
+        for (var i = 0; i < n; i++) {
+          final m = Offset(u[i].dy, -u[i].dx); // چپِ حرکت
+          final s0 = i == 0 ? 0.0 : eps[i] * inset * tn[i];
+          final s1 = i == n - 1 ? 0.0 : eps[i + 1] * inset * tn[i + 1];
+          final f0 = i == 0 ? 0.0 : eps[i] * h * tn[i];
+          final f1 = i == n - 1 ? 0.0 : eps[i + 1] * h * tn[i + 1];
+          out.bands.add(Band(
+            kind: row.kind,
+            code: row.code,
+            a: pts[i] + m * inset + u[i] * s0,
+            b: pts[i + 1] + m * inset - u[i] * s1,
+            thickness: h,
+            tag: row.id,
+            reversed: row.reversed,
+            mirroredH: row.mirroredH,
+            farStartCut: f0,
+            farEndCut: f1,
+          ));
+        }
+      }
+      inset += h;
+    }
+    return inset;
+  }
+
+  double rowsThickness(List<DecorationRow> rows) {
+    var t = 0.0;
+    for (final r in rows) {
+      if (r.enabled) t += r.gapMm / 10 + rowHeight(r);
+    }
+    return t;
+  }
+
+  /// کد تصویری که ممکن است در پوشهٔ ابزارها یا تپه‌ها باشد
+  AssetKind kindOfCode(String code) =>
+      metricsOf(AssetKind.tools, code) != null ? AssetKind.tools : AssetKind.tappe;
+
+  /// جیگ (زیح) — نیمهٔ راست؛ نیمهٔ چپ قرینه است:
+  ///  • تویی (آبی): نوار عمودی وسط، از ته یقه تا کف تویی
+  ///  • ابزارهای کنار تویی (سبز، زرد…): از بالا کنار دهانهٔ یقه پایین می‌آیند، زیر ته یقه به سمت
+  ///    تویی می‌پیچند، کنار تویی پایین می‌روند و در کف تویی به بیرون می‌روند
+  ///  • ابزارهای کنار زیح (خاکستری، مشکی، صورتی…): دور جیگ از لبهٔ بیرونی به داخل، بدون محدودیت تعداد
+  ///  • دل زیح (قرمز): فضای میان این‌ها با ابزار وسط (یا تپهٔ اصلی) پر می‌شود
   void jig(CanvasLayout out, GarmentDesign d) {
     final s = d.sizes;
     final j = d.jig;
     final r = jigRect(s);
     final cx = s.bodyWidthCm / 2;
-    final notchDepth = s.collarLengthCm + SizeRules.jigTopMarginCm;
-    final notch = Rect.fromLTWH(cx - s.collarWidthCm / 2, 0, s.collarWidthCm, notchDepth);
+    final nh = s.collarWidthCm / 2;
+    final nb = s.collarLengthCm + SizeRules.jigTopMarginCm; // ته یقه
     out.guides.add(Path()..addRect(r));
-    out.cutouts.add(collarPath(cx, 0, s.collarWidthCm, notchDepth));
+    out.cutouts.add(Path()..addRect(Rect.fromLTRB(cx - nh, 0, cx + nh, nb)));
 
-    // قاب بیرونی زیح: دور کل جیگ و دور دهانهٔ یقه (U شکل) با گوشه‌های ۴۵ درجه
+    final tahiThick = j.tahiCode.trim().isEmpty ? 0.0 : _m(kindOfCode(j.tahiCode), j.tahiCode, 3).heightCm;
+    final th = tahiThick / 2;
+    final tSide = rowsThickness(j.tahiSideRows);
+    final nOuter = nh + tSide; // نیم‌عرض بیرونی ابزارهای کنار یقه
+
+    // ابزارهای کنار زیح: حلقهٔ بسته دور جیگ؛ لبهٔ بالا در محل ابزارهای کنار یقه تمام می‌شود
     final outline = <Offset>[
       r.topLeft,
-      Offset(notch.left, r.top),
-      Offset(notch.left, notch.bottom),
-      Offset(notch.right, notch.bottom),
-      Offset(notch.right, r.top),
+      Offset(cx - nOuter, r.top),
+      Offset(cx - nOuter, r.top + 1),
+      Offset(cx + nOuter, r.top + 1),
+      Offset(cx + nOuter, r.top),
       r.topRight,
       r.bottomRight,
       r.bottomLeft,
     ];
-    final edgeInset = ringPolygon(out, j.edgeRows, outline);
+    final te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
 
-    // تویی: دو نیمهٔ متقارن و نوار وسط روی خط وسط
-    final tahiTop = math.max(r.top + j.tahiTopCm, notch.bottom + edgeInset);
-    final tahiBottom = r.bottom - j.tahiBottomGapMm / 10 - edgeInset;
-    if (tahiBottom <= tahiTop) {
+    final tahiTop = math.max(nb, r.top + j.tahiTopCm);
+    final tahiBottom = r.bottom - j.tahiBottomGapMm / 10 - te;
+    if (tahiBottom <= tahiTop + 1) {
       out.warnings.add('برای تویی جای کافی در جیگ نیست؛ تعداد ابزار کنار زیح یا فاصله‌ها را کم کنید.');
       return;
     }
-    final centerW = j.centerCode.trim().isEmpty ? 0.6 : _m(AssetKind.tools, j.centerCode, 0.6).widthCm;
-    final halfOuter = s.collarWidthCm / 2;
-    if (halfOuter - centerW / 2 <= 0) {
-      out.warnings.add('عرض یقه برای دو نیمهٔ تویی کافی نیست.');
-      return;
-    }
-    final leftHalf = Rect.fromLTRB(cx - halfOuter, tahiTop, cx - centerW / 2, tahiBottom);
-    final rightHalf = Rect.fromLTRB(cx + centerW / 2, tahiTop, cx + halfOuter, tahiBottom);
-    for (final half in [(leftHalf, 'right', 'tahiL'), (rightHalf, 'left', 'tahiR')]) {
-      final rect = half.$1;
-      if (j.tahiCode.trim().isNotEmpty) {
-        out.fills.add(Fill(kind: AssetKind.tappe, code: j.tahiCode, rect: rect, tag: half.$3));
-      } else {
-        out.guides.add(Path()..addRect(rect));
-      }
-      // ابزارهای کنار تویی: بالا، بیرون و پایین هر نیمه؛ باز در سمت وسط
-      ringRows(out, j.tahiSideRows, rect, half.$2, outward: true);
-    }
-    if (j.centerCode.trim().isNotEmpty) {
+
+    // تویی
+    if (j.tahiCode.trim().isNotEmpty) {
       out.bands.add(Band(
-          kind: AssetKind.tools, code: j.centerCode,
-          a: Offset(cx, tahiTop), b: Offset(cx, tahiBottom), thickness: centerW, tag: 'jigCenter'));
+          kind: kindOfCode(j.tahiCode), code: j.tahiCode,
+          a: Offset(cx - th, tahiTop), b: Offset(cx - th, tahiBottom), thickness: tahiThick, tag: 'tahi'));
+    }
+
+    for (final side in [1.0, -1.0]) {
+      double X(double dx) => cx + side * dx;
+      // مسیر راست؛ برای چپ آینه و معکوس تا ابزار سمت چپ حرکت بماند
+      var pts = <Offset>[
+        Offset(X(nh), r.top),
+        Offset(X(nh), nb),
+        Offset(X(th), nb),
+        Offset(X(th), tahiBottom),
+        Offset(side > 0 ? r.right - te : r.left + te, tahiBottom),
+      ];
+      if (side < 0) pts = pts.reversed.toList();
+      ringPolyline(out, j.tahiSideRows, pts);
+
+      // دل زیح
+      final code = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
+      if (code.trim().isNotEmpty) {
+        final xi = side > 0 ? r.right - te : r.left + te;
+        final poly = Path()
+          ..moveTo(X(nOuter), r.top + te)
+          ..lineTo(xi, r.top + te)
+          ..lineTo(xi, tahiBottom - tSide)
+          ..lineTo(X(th + tSide), tahiBottom - tSide)
+          ..lineTo(X(th + tSide), nb + tSide)
+          ..lineTo(X(nOuter), nb + tSide)
+          ..close();
+        out.fillPaths.add(FillPath(kind: kindOfCode(code), code: code, path: poly, tag: 'jigCenter'));
+      }
     }
   }
 
@@ -523,8 +608,10 @@ class LayoutEngine {
     stack(d.tak);
     rows(d.jig.edgeRows);
     rows(d.jig.tahiSideRows);
+    r.add((AssetKind.tools, d.jig.tahiCode));
     r.add((AssetKind.tappe, d.jig.tahiCode));
     r.add((AssetKind.tools, d.jig.centerCode));
+    r.add((AssetKind.tappe, d.jig.centerCode));
     for (final t in [d.frontTrim, d.backTrim]) {
       rows(t.daman);
       rows(t.rekab.rows);

@@ -630,7 +630,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
       ),
       StageSection(title: 'ابزارهای کنار زیح (از آخر آستین، بدون کپ)', children: [
         RowsEditor(rows: j.edgeRows, onChanged: () => _changed(), advanced: true, allowCap: false,
-            maxRows: _preset?.jigEdgeCount, selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
+            selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
       ]),
     ];
   }

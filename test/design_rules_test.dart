@@ -35,8 +35,8 @@ void main() {
     expect(top, closeTo(36.5, 1e-9));
   });
 
-  test('jig center band sits exactly between two symmetric tahi halves', () {
-    final engine = LayoutEngine((k, c) => c == 'CTR' ? ImageMetrics(2, 1) : ImageMetrics(1, 1));
+  test('jig: tahi band is centred and the two jig halves are symmetric', () {
+    final engine = LayoutEngine((k, c) => c == 'TAHI' ? ImageMetrics(5, 3) : ImageMetrics(1, 1));
     final d = GarmentDesign(garmentId: 'g')
       ..sizes = (SizesStage()
         ..bodyWidthCm = 60
@@ -47,19 +47,16 @@ void main() {
         ..collarLengthCm = 10);
     d.jig.centerCode = 'CTR';
     d.jig.tahiCode = 'TAHI';
+    d.jig.tahiSideRows.addAll([DecorationRow(code: '0', gapMm: 0), DecorationRow(code: '900', gapMm: 0)]);
+    d.jig.edgeRows.addAll([for (var i = 0; i < 5; i++) DecorationRow(code: '211', gapMm: 0)]); // بیش از ۳ ابزار
     final out = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
     engine.jig(out, d);
-    final center = out.bands.firstWhere((b) => b.tag == 'jigCenter');
-    expect(center.a.dx, closeTo(30, 1e-9)); // دقیقاً وسط بدن
-    expect(center.thickness, closeTo(2, 1e-9));
-    final fills = out.fills.where((f) => f.tag == 'tahiL' || f.tag == 'tahiR').toList();
-    expect(fills.length, 2);
-    // دو نیمه باید قرینهٔ هم و بدون همپوشانی با نوار وسط باشند
-    final left = fills.firstWhere((f) => f.tag == 'tahiL');
-    final right = fills.firstWhere((f) => f.tag == 'tahiR');
-    expect(left.rect.right, lessThanOrEqualTo(30 - 1 + 1e-9));
-    expect(right.rect.left, greaterThanOrEqualTo(30 + 1 - 1e-9));
-    expect(right.rect.width, closeTo(left.rect.width, 1e-9));
+    final tahi = out.bands.firstWhere((b) => b.tag == 'tahi');
+    expect(tahi.a.dx + tahi.thickness / 2, closeTo(30, 1e-9)); // وسط بدن
+    expect(out.fillPaths.length, 2);
+    final b0 = out.fillPaths[0].path.getBounds(), b1 = out.fillPaths[1].path.getBounds();
+    expect(b0.width, closeTo(b1.width, 1e-9));
+    expect(b0.left + b1.right, closeTo(60, 1e-9)); // قرینه نسبت به وسط
   });
 
   test('pendol is one house-shaped frame: roof height 13 above the rectangle', () {
