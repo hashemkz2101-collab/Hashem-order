@@ -528,10 +528,15 @@ class LayoutEngine {
       // کل فضای وسط (دل زیح): از لبهٔ داخلی ابزارهای کنار زیح و کنار تویی/یقه، شامل بخش بالا کنار یقه
       final top0 = r.top + te;
       final bot0 = sideBottom - tSide;
+      // اگر خم کوتاه‌تر از ابزارهای کنار زیح باشد، فضای کنار انتهای خم تا حلقهٔ بیرونی هم جزو دل زیح است
+      final botEdge = r.bottom - te;
+      final xb = X(bendEnd);
       final poly = Path()
         ..moveTo(X(nOuter), top0)
         ..lineTo(xi, top0)
-        ..lineTo(xi, bot0)
+        ..lineTo(xi, math.max(botEdge, bot0))
+        ..lineTo(xb, math.max(botEdge, bot0))
+        ..lineTo(xb, bot0)
         ..lineTo(x0, bot0)
         ..lineTo(x0, nb + tSide)
         ..lineTo(X(nOuter), nb + tSide)
@@ -566,11 +571,12 @@ class LayoutEngine {
     final step = m.heightCm + gap;
     if (step <= 0.01) return;
     final cy = region.center.dy + offY + (halfStep ? step / 2 : 0);
-    final k = (region.height / step).ceil() + 2;
+    final span = mask.getBounds();
+    final k = (math.max(region.height, span.height) / step).ceil() + 2;
     for (var i = -k; i <= k; i++) {
       final top = cy + i * step - m.heightCm / 2;
       final rect = Rect.fromLTWH(cx - m.widthCm / 2, top, m.widthCm, m.heightCm);
-      if (!rect.overlaps(region)) continue;
+      if (!rect.overlaps(span)) continue;
       out.sprites.add(Sprite(kind: kind, code: code, rect: rect, tag: tag, clip: mask));
     }
   }
