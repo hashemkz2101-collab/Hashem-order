@@ -26,6 +26,9 @@ class Band {
     this.mirroredH = false,
     this.farStartCut = 0,
     this.farEndCut = 0,
+    this.padGapCm = 0,
+    this.padStartCut = 0,
+    this.padEndCut = 0,
   });
 
   final AssetKind kind;
@@ -44,6 +47,11 @@ class Band {
   /// (مقدار منفی = بلندتر). برای گوشهٔ ۹۰ درجه برابر ضخامت = بریدگی ۴۵ درجه مثل قاب عکس.
   final double farStartCut;
   final double farEndCut;
+
+  /// فاصلهٔ بین این ابزار و ابزار قبلی که با زمینهٔ سفید پر می‌شود (سمت مقابل رشد نوار)
+  final double padGapCm;
+  final double padStartCut;
+  final double padEndCut;
 
   double get length => (b - a).distance;
   double get angle => math.atan2(b.dy - a.dy, b.dx - a.dx);
@@ -323,11 +331,14 @@ class LayoutEngine {
     }
     final eps = outward ? -1.0 : 1.0;
     var inset = 0.0;
+    var drawn = false;
     for (final row in rows) {
       if (!row.enabled) continue;
       inset += row.gapMm / 10;
       final h = rowHeight(row);
+      final pad = drawn && row.gapMm > 0 ? row.gapMm / 10 : 0.0;
       if (row.code.trim().isNotEmpty) {
+        drawn = true;
         for (var i = 0; i < n; i++) {
           if (openEdges.contains(i)) continue;
           final j = (i + 1) % n;
@@ -355,6 +366,9 @@ class LayoutEngine {
             mirroredH: row.mirroredH,
             farStartCut: forward ? f0 : f1,
             farEndCut: forward ? f1 : f0,
+            padGapCm: pad,
+            padStartCut: pad == 0 ? 0 : (forward ? f0 : f1) / h * pad,
+            padEndCut: pad == 0 ? 0 : (forward ? f1 : f0) / h * pad,
           ));
         }
       }
@@ -391,11 +405,14 @@ class LayoutEngine {
       if (cross.abs() < 1e-9) tn[j] = 0;
     }
     var inset = 0.0;
+    var drawn = false;
     for (final row in rows) {
       if (!row.enabled) continue;
       inset += row.gapMm / 10;
       final h = rowHeight(row);
+      final pad = drawn && row.gapMm > 0 ? row.gapMm / 10 : 0.0;
       if (row.code.trim().isNotEmpty) {
+        drawn = true;
         for (var i = 0; i < n; i++) {
           final m = Offset(u[i].dy, -u[i].dx); // چپِ حرکت
           final s0 = i == 0 ? 0.0 : eps[i] * inset * tn[i];
@@ -413,6 +430,9 @@ class LayoutEngine {
             mirroredH: row.mirroredH,
             farStartCut: f0,
             farEndCut: f1,
+            padGapCm: pad,
+            padStartCut: pad == 0 ? 0 : f0 / h * pad,
+            padEndCut: pad == 0 ? 0 : f1 / h * pad,
           ));
         }
       }
@@ -499,20 +519,37 @@ class LayoutEngine {
       if (side < 0) pts = pts.reversed.toList();
       ringPolyline(out, j.tahiSideRows, pts);
 
-      // دل زیح
-      final code = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
-      if (code.trim().isNotEmpty) {
-        final xi = side > 0 ? r.right - te : r.left + te;
-        final poly = Path()
-          ..moveTo(X(nOuter), r.top + te)
-          ..lineTo(xi, r.top + te)
-          ..lineTo(xi, sideBottom - tSide)
-          ..lineTo(X(th + tSide), sideBottom - tSide)
-          ..lineTo(X(th + tSide), nb + tSide)
-          ..lineTo(X(nOuter), nb + tSide)
-          ..close();
-        out.fillPaths.add(FillPath(kind: kindOfCode(code), code: code, path: poly, tag: 'jigCenter'));
+      // دل زیح: تپهٔ اصلی (وسط، فقط فاصلهٔ عمودی) و تپهٔ دوم (متحرک افقی/عمودی)
+      final xi = side > 0 ? r.right - te : r.left + te;
+      final x0 = X(th + tSide);
+      final region = Rect.fromLTRB(math.min(x0, xi), nb + tSide, math.max(x0, xi), sideBottom - tSide);
+      if (region.width > 0 && region.height > 0) {
+        out.fillPaths.add(FillPath(
+            kind: AssetKind.tappe, code: '',
+            path: Path()..addRect(region), tag: 'jigCenterBg'));
+        final code1 = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
+        _stackSprites(out, code1, region, region.center.dx, j.tappe1GapMm / 10, 0, 'jigTappe1');
+        _stackSprites(out, j.tappe2Code, region, region.center.dx + side * j.tappe2OffsetXMm / 10,
+            j.tappe2GapMm / 10, j.tappe2OffsetYMm / 10, 'jigTappe2');
       }
+    }
+  }
+
+  /// تصویرهای یک کد را عمودی و با فاصلهٔ ثابت، وسط‌چین در ناحیه می‌چیند (فقط آن‌هایی که کامل جا می‌شوند)
+  void _stackSprites(CanvasLayout out, String code, Rect region, double cx, double gap, double offY, String tag) {
+    if (code.trim().isEmpty) return;
+    final kind = kindOfCode(code);
+    final m = _m(kind, code);
+    if (m.heightCm <= 0 || m.widthCm <= 0) return;
+    final step = m.heightCm + gap;
+    if (step <= 0.01) return;
+    final n = ((region.height + gap) / step).floor();
+    if (n < 1) return;
+    final total = n * m.heightCm + (n - 1) * gap;
+    var y = region.center.dy - total / 2 + offY;
+    for (var i = 0; i < n; i++) {
+      out.sprites.add(Sprite(kind: kind, code: code, rect: Rect.fromLTWH(cx - m.widthCm / 2, y, m.widthCm, m.heightCm), tag: tag));
+      y += step;
     }
   }
 
@@ -617,6 +654,8 @@ class LayoutEngine {
     r.add((AssetKind.tappe, d.jig.tahiCode));
     r.add((AssetKind.tools, d.jig.centerCode));
     r.add((AssetKind.tappe, d.jig.centerCode));
+    r.add((AssetKind.tools, d.jig.tappe2Code));
+    r.add((AssetKind.tappe, d.jig.tappe2Code));
     for (final t in [d.frontTrim, d.backTrim]) {
       rows(t.daman);
       rows(t.rekab.rows);

@@ -479,6 +479,11 @@ class JigConfig {
     this.tahiBottomGapMm = 22,
     this.tahiTopCm = 11,
     this.sideBottomGapMm = 22,
+    this.tappe2Code = '',
+    this.tappe1GapMm = 0,
+    this.tappe2OffsetXMm = 0,
+    this.tappe2GapMm = 0,
+    this.tappe2OffsetYMm = 0,
     this.sideBendCm = 0,
     List<DecorationRow>? tahiSideRows,
     List<DecorationRow>? edgeRows,
@@ -499,6 +504,15 @@ class JigConfig {
   /// فاصلهٔ انتهای پایین ابزارهای کنار تویی از کف جیگ (میلی‌متر)
   double sideBottomGapMm;
 
+  /// تپهٔ دوم دل زیح (متحرک): کد، جابه‌جایی افقی/عمودی و فاصلهٔ عمودی بین تکرارها
+  String tappe2Code;
+
+  /// فاصلهٔ عمودی بین تپه‌های اصلی (کد ابزار وسط زیح)
+  double tappe1GapMm;
+  double tappe2OffsetXMm;
+  double tappe2GapMm;
+  double tappe2OffsetYMm;
+
   /// طول خم پایین ابزارهای کنار تویی به سمت بیرون (سانتی‌متر)؛ ۰ = تا حلقهٔ بیرونی
   double sideBendCm;
 
@@ -515,6 +529,11 @@ class JigConfig {
         'tahiBottomGapMm': tahiBottomGapMm,
         'tahiTopCm': tahiTopCm,
         'sideBottomGapMm': sideBottomGapMm,
+        'tappe2Code': tappe2Code,
+        'tappe1GapMm': tappe1GapMm,
+        'tappe2OffsetXMm': tappe2OffsetXMm,
+        'tappe2GapMm': tappe2GapMm,
+        'tappe2OffsetYMm': tappe2OffsetYMm,
         'sideBendCm': sideBendCm,
         'tahiSideRows': tahiSideRows.map((e) => e.toJson()).toList(),
         'edgeRows': edgeRows.map((e) => e.toJson()).toList(),
@@ -527,6 +546,11 @@ class JigConfig {
         tahiBottomGapMm: dd(j['tahiBottomGapMm'], 22),
         tahiTopCm: dd(j['tahiTopCm'], 11),
         sideBottomGapMm: dd(j['sideBottomGapMm'], 22),
+        tappe2Code: ss(j['tappe2Code']),
+        tappe1GapMm: dd(j['tappe1GapMm']),
+        tappe2OffsetXMm: dd(j['tappe2OffsetXMm']),
+        tappe2GapMm: dd(j['tappe2GapMm']),
+        tappe2OffsetYMm: dd(j['tappe2OffsetYMm']),
         sideBendCm: dd(j['sideBendCm']),
         tahiSideRows: DecorationRow.listFrom(j['tahiSideRows']),
         edgeRows: DecorationRow.listFrom(j['edgeRows']),

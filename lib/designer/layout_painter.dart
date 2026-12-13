@@ -116,6 +116,18 @@ class LayoutPainter extends CustomPainter {
     canvas.save();
     canvas.translate(b.a.dx, b.a.dy);
     canvas.rotate(b.angle);
+    if (b.padGapCm > 0) {
+      // زمینهٔ سفید فاصلهٔ بین این ابزار و ابزار قبلی
+      final g = b.padGapCm;
+      canvas.drawPath(
+          Path()
+            ..moveTo(-b.padStartCut, g)
+            ..lineTo(len + b.padEndCut, g)
+            ..lineTo(len, 0)
+            ..lineTo(0, 0)
+            ..close(),
+          _white);
+    }
     final area = Rect.fromLTWH(0, -b.thickness, len, b.thickness);
     final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
@@ -178,6 +190,10 @@ class LayoutPainter extends CustomPainter {
     canvas.save();
     canvas.clipPath(f.path);
     canvas.drawRect(bounds, _white);
+    if (f.code.trim().isEmpty) {
+      canvas.restore();
+      return;
+    }
     if (img != null && m != null && m.widthCm > 0 && m.heightCm > 0) {
       final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
       final cols = (bounds.width / m.widthCm).ceil() + 2;
