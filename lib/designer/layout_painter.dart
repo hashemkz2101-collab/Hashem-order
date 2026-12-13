@@ -211,11 +211,14 @@ class LayoutPainter extends CustomPainter {
 
   void _sprite(Canvas canvas, Sprite s) {
     final img = assets.cached(s.kind, s.code);
+    // تپه‌های دل زیح بدون زمینه: سفیدی تصویر روی ابزارهای زیر نمی‌افتد
+    final paint = Paint()
+      ..filterQuality = FilterQuality.medium
+      ..blendMode = s.tag.startsWith('jigTappe') ? BlendMode.multiply : BlendMode.srcOver;
     if (img == null) {
       _missing(canvas, s.rect, s.code);
     } else {
-      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), s.rect,
-          Paint()..filterQuality = FilterQuality.medium);
+      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), s.rect, paint);
     }
     _highlight(canvas, s.rect, s.tag);
   }

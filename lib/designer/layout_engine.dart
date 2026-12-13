@@ -524,13 +524,13 @@ class LayoutEngine {
       final x0 = X(th + tSide);
       final region = Rect.fromLTRB(math.min(x0, xi), nb + tSide, math.max(x0, xi), sideBottom - tSide);
       if (region.width > 0 && region.height > 0) {
-        out.fillPaths.add(FillPath(
-            kind: AssetKind.tappe, code: '',
-            path: Path()..addRect(region), tag: 'jigCenterBg'));
         final code1 = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
         _stackSprites(out, code1, region, region.center.dx, j.tappe1GapMm / 10, 0, 'jigTappe1');
-        _stackSprites(out, j.tappe2Code, region, region.center.dx + side * j.tappe2OffsetXMm / 10,
-            j.tappe2GapMm / 10, j.tappe2OffsetYMm / 10, 'jigTappe2');
+        // تپهٔ دوم: دو ردیف، یکی در هر طرف تپهٔ اصلی (فاصلهٔ افقی از وسط ناحیه)
+        for (final dir in [-1.0, 1.0]) {
+          _stackSprites(out, j.tappe2Code, region, region.center.dx + dir * j.tappe2OffsetXMm.abs() / 10,
+              j.tappe2GapMm / 10, j.tappe2OffsetYMm / 10, 'jigTappe2');
+        }
       }
     }
   }
@@ -545,6 +545,7 @@ class LayoutEngine {
     if (step <= 0.01) return;
     final n = ((region.height + gap) / step).floor();
     if (n < 1) return;
+    if (cx - m.widthCm / 2 < region.left - 1e-6 || cx + m.widthCm / 2 > region.right + 1e-6) return; // از کادر بیرون می‌زند
     final total = n * m.heightCm + (n - 1) * gap;
     var y = region.center.dy - total / 2 + offY;
     for (var i = 0; i < n; i++) {
