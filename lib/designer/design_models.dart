@@ -68,6 +68,7 @@ class DecorationRow {
     this.enabled = true,
     this.reversed = false,
     this.mirroredH = false,
+    this.kajkol = false,
   }) : id = id ?? newId();
 
   final String id;
@@ -90,6 +91,9 @@ class DecorationRow {
   /// آینهٔ افقی (وارونه از چپ به راست) — برای رکب و درز
   bool mirroredH;
 
+  /// ردیف کجکول که خودکار پشت طناب گذاشته شده (با تیک کجکول در مرحلهٔ مدل)
+  bool kajkol;
+
   bool get isCap => kind == AssetKind.tappe;
 
   DecorationRow clone({bool keepId = false}) => DecorationRow(
@@ -102,6 +106,7 @@ class DecorationRow {
         enabled: enabled,
         reversed: reversed,
         mirroredH: mirroredH,
+        kajkol: kajkol,
       );
 
   Map<String, dynamic> toJson() => {
@@ -114,6 +119,7 @@ class DecorationRow {
         'enabled': enabled,
         'reversed': reversed,
         'mirroredH': mirroredH,
+        'kajkol': kajkol,
       };
 
   factory DecorationRow.fromJson(Map<String, dynamic> j) => DecorationRow(
@@ -126,6 +132,7 @@ class DecorationRow {
         enabled: bb(j['enabled'], true),
         reversed: bb(j['reversed']),
         mirroredH: bb(j['mirroredH']),
+        kajkol: bb(j['kajkol']),
       );
 
   static List<DecorationRow> listFrom(Object? v) =>
@@ -702,6 +709,10 @@ class GarmentDesign {
   /// کدهای متغیر واردشده در مرحلهٔ مدل (به ترتیب جایگاه‌های متغیر)
   List<String> variableCodes = [];
 
+  /// کجکول: اگر تیک خورده باشد، کد کجکول مدل پشت هر طناب (با فاصلهٔ صفر) در همهٔ مراحل می‌آید
+  bool kajkol = false;
+  String kajkolCode = '';
+
   StackSection sleeve = StackSection();
   StackSection pants = StackSection();
   StackSection tak = StackSection();
@@ -741,6 +752,8 @@ class GarmentDesign {
         'modelCode': modelCode,
         'modelName': modelName,
         'variableCodes': variableCodes,
+        'kajkol': kajkol,
+        'kajkolCode': kajkolCode,
         'sleeve': sleeve.toJson(),
         'pants': pants.toJson(),
         'tak': tak.toJson(),
@@ -778,6 +791,8 @@ class GarmentDesign {
     d.modelCode = ss(j['modelCode']);
     d.modelName = ss(j['modelName']);
     d.variableCodes = ll(j['variableCodes']).map((e) => '$e').toList();
+    d.kajkol = bb(j['kajkol']);
+    d.kajkolCode = ss(j['kajkolCode']);
     d.sleeve = StackSection.fromJson(mm(j['sleeve']));
     d.pants = StackSection.fromJson(mm(j['pants']));
     d.tak = StackSection.fromJson(mm(j['tak']));

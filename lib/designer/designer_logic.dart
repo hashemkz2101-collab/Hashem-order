@@ -4,6 +4,42 @@ import 'model_catalog.dart';
 import 'size_rules.dart';
 
 class DesignerLogic {
+  /// کاتالوگ ابزارهای ثابت (برای تشخیص طناب)؛ صفحهٔ طراحی پس از خواندن تنظیمات مقدار می‌دهد
+  static FixedToolCatalog catalog = FixedToolCatalog.defaults();
+
+  static bool _isTanab(DecorationRow r) =>
+      !r.kajkol && r.kind == AssetKind.tools && catalog.kindOf(r.code) == FixedToolKind.tanab;
+
+  static void _syncKajkolList(List<DecorationRow> rows, String code, {bool before = false}) {
+    rows.removeWhere((r) => r.kajkol);
+    if (code.isEmpty) return;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (!_isTanab(rows[i])) continue;
+      rows.insert(before ? i : i + 1, DecorationRow(code: code, gapMm: 0, fixed: true, kajkol: true));
+    }
+  }
+
+  /// کجکول را در همهٔ بخش‌ها پشت هر طناب می‌گذارد (یا اگر خاموش است برمی‌دارد)
+  static void syncKajkol(GarmentDesign d) {
+    final code = d.kajkol ? d.kajkolCode.trim() : '';
+    for (final rows in [
+      d.sleeve.rows,
+      d.pants.rows,
+      d.tak.rows,
+      d.jig.tahiSideRows,
+      d.frontTrim.daman,
+      d.frontTrim.rekab.rows,
+      d.backTrim.daman,
+      d.backTrim.rekab.rows,
+      d.pendol.rows,
+      d.backCollarRows,
+    ]) {
+      _syncKajkolList(rows, code);
+    }
+    // ابزارهای کنار زیح وارونهٔ آستین‌اند؛ برای حفظ ترتیب هندسی کجکول پیش از طناب می‌آید
+    _syncKajkolList(d.jig.edgeRows, code, before: true);
+  }
+
   /// مرحلهٔ ۱: اندازه‌های خودکار و ابعاد بوم آستین/شلوار/تک از رنج
   static void applySizes(GarmentDesign d, DesignSettings settings) {
     SizeRules.applyAutomatic(d.sizes, settings.ranges);
@@ -46,7 +82,8 @@ class DesignerLogic {
     if (d.variableCodes.length < varCount) {
       d.variableCodes = [...d.variableCodes, ...List.filled(varCount - d.variableCodes.length, '')];
     }
-    final old = d.sleeve.rows;
+    d.kajkolCode = p.kajkolCode;
+    final old = d.sleeve.rows.where((r) => !r.kajkol).toList();
     final rows = p.buildSleeveRows(d.variableCodes, tappeCode: d.tappe.code);
     // فاصله‌هایی که کاربر قبلاً در آستین تغییر داده حفظ شود
     if (old.length == rows.length) {
@@ -86,6 +123,7 @@ class DesignerLogic {
         ..kodokCode = d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode;
     }
     jigFromSleeve(d, p);
+    syncKajkol(d);
   }
 
   static List<DecorationRow> _clones(Iterable<DecorationRow> rows) => rows.map((e) => e.clone()).toList();
@@ -97,11 +135,12 @@ class DesignerLogic {
       ..addAll(_clones(d.sleeve.rows));
     d.pants.janTak = d.sleeve.janTak.clone();
     d.pants.vol = d.sleeve.vol.clone();
+    syncKajkol(d);
   }
 
   /// مرحلهٔ ۶: ابزارهای کنار تویی از اول آستین، کنار زیح از آخر آستین (بدون کپ)
   static void jigFromSleeve(GarmentDesign d, ModelPreset p) {
-    final tools = d.sleeve.rows.where((r) => !r.isCap && r.enabled).toList();
+    final tools = d.sleeve.rows.where((r) => !r.isCap && r.enabled && !r.kajkol).toList();
     final n = p.jigTahiSideCount.clamp(0, tools.length);
     final m = p.jigEdgeCount.clamp(0, tools.length);
     d.jig.tahiSideRows
@@ -112,12 +151,14 @@ class DesignerLogic {
       ..addAll(_clones(tools.skip(tools.length - m).toList().reversed));
     if (d.jig.tahiSideRows.isNotEmpty) d.jig.tahiSideRows.first.gapMm = 0;
     if (d.jig.edgeRows.isNotEmpty) d.jig.edgeRows.first.gapMm = 0;
+    syncKajkol(d);
   }
 
   /// مرحلهٔ ۸: تنظیمات رکب و دامن جلو به پشت بدن
   static void backFromFront(GarmentDesign d) {
     d.backTrim = d.frontTrim.clone();
     d.backTrim.rekab.topOffsetMm = 0;
+    syncKajkol(d);
   }
 
   /// ابزارهای کنار یقهٔ پشت از کنار تویی جلو گرفته می‌شود
@@ -125,6 +166,7 @@ class DesignerLogic {
     d.backCollarRows
       ..clear()
       ..addAll(_clones(d.jig.tahiSideRows));
+    syncKajkol(d);
   }
 
   /// مرحلهٔ ۱۰: ابزارهای تک مثل دامن جلو
@@ -133,6 +175,7 @@ class DesignerLogic {
       ..clear()
       ..addAll(_clones(d.frontTrim.daman));
     if (d.tak.rows.isNotEmpty) d.tak.rows.first.gapMm = d.frontTrim.damanFloorMm;
+    syncKajkol(d);
   }
 
   /// ول و جان‌تک تک همیشه از تنظیمات آستین گرفته می‌شود

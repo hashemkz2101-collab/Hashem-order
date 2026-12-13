@@ -71,6 +71,13 @@ class _PresetDialogState extends State<_PresetDialog> {
                         p.bonookCount = v.round().clamp(1, 6);
                         p.syncSlots();
                       })),
+              TextValueField(
+                key: ValueKey('kajkol-code-${p.modelId}'),
+                label: 'کد کجکول',
+                value: p.kajkolCode,
+                width: 110,
+                onChanged: (v) => _set(() => p.kajkolCode = v.trim()),
+              ),
               NumField(label: 'تعداد ابزار ثابت', value: p.fixedDefs.length.toDouble(), width: 120, step: 1,
                   onChanged: (v) => _set(() => _setFixedCount(v.round().clamp(0, 8)))),
               NumField(label: 'ابزار کنار تویی', value: p.jigTahiSideCount.toDouble(), width: 110,

@@ -47,7 +47,7 @@ enum DesignCategory {
 enum FixedToolKind {
   shirag('شیرگ'),
   tanab('طناب'),
-  kochkol('کوچکول'),
+  kochkol('کجکول'),
   rodok('رودک'),
   zeh('زه'),
   jalar('جالار'),
@@ -153,6 +153,7 @@ class ModelPreset {
     this.pendolFloorCm = 5,
     this.pendolKodokCount = 4,
     this.hasRodok = false,
+    this.kajkolCode = '221',
   })  : fixedDefs = fixedDefs ?? defaultFixedDefs(),
         sleeveSlots = sleeveSlots ?? defaultSleeveSlots();
 
@@ -168,6 +169,9 @@ class ModelPreset {
 
   /// آیا مدل رودک دارد (ابزار متغیر بین بنوک‌ها)
   bool hasRodok;
+
+  /// کد کجکول مدل؛ با تیک کجکول در مرحلهٔ مدل پشت هر طناب می‌آید
+  String kajkolCode;
 
   static const capRef = 'CAP';
   static const rodokRef = 'R';
@@ -289,6 +293,7 @@ class ModelPreset {
         'pendolFloorCm': pendolFloorCm,
         'pendolKodokCount': pendolKodokCount,
         'hasRodok': hasRodok,
+        'kajkolCode': kajkolCode,
       };
 
   factory ModelPreset.fromJson(Map<String, dynamic> j) {
@@ -344,6 +349,7 @@ class ModelPreset {
       pendolFloorCm: dd(j['pendolFloorCm'], 5),
       pendolKodokCount: clampI(j['pendolKodokCount'], 4, 20),
       hasRodok: bb(j['hasRodok']),
+      kajkolCode: j.containsKey('kajkolCode') ? ss(j['kajkolCode']) : '221',
     );
     p.syncSlots();
     return p;

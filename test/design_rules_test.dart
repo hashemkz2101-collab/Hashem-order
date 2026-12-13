@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hashem_order/designer/asset_library.dart';
 import 'package:hashem_order/designer/design_models.dart';
+import 'package:hashem_order/designer/designer_logic.dart';
 import 'package:hashem_order/designer/layout_engine.dart';
 import 'package:hashem_order/designer/model_catalog.dart';
 import 'package:hashem_order/designer/size_rules.dart';
@@ -116,6 +117,25 @@ void main() {
     });
     expect(q.fixedDefs.single.code, '00');
     expect(q.buildSleeveRows(['7']).map((r) => r.code).toList(), ['00', '7', '24']);
+  });
+
+  test('kajkol is placed right behind every tanab in all sections', () {
+    final d = GarmentDesign(garmentId: 'g');
+    final p = ModelPreset(modelId: 'm')..kajkolCode = '221';
+    d.kajkol = true;
+    d.kajkolCode = '221';
+    d.sleeve.rows
+      ..clear()
+      ..addAll(p.buildSleeveRows(['300', '301', '55']));
+    d.pants.rows.addAll([DecorationRow(code: '900')]);
+    DesignerLogic.syncKajkol(d);
+    expect(d.sleeve.rows.map((r) => r.code).toList(), ['0', '300', '0', '900', '221', '211', '301', '211', '55']);
+    expect(d.sleeve.rows[4].gapMm, 0);
+    expect(d.pants.rows.map((r) => r.code).toList(), ['900', '221']);
+    d.kajkol = false;
+    DesignerLogic.syncKajkol(d);
+    expect(d.sleeve.rows.length, 8);
+    expect(d.pants.rows.length, 1);
   });
 
   test('ring corners are cut at 45 degrees for 90 degree corners', () {

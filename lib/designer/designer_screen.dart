@@ -57,6 +57,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
     d = GarmentDesign.decode(g.id, json);
     _assets = await AssetLibrary.load(db);
     _settings = await _store.settings();
+    DesignerLogic.catalog = _settings.catalog;
     _models = await db.models(onlyActive: true);
     _printTypes = await db.printTypes(onlyActive: true);
     final fresh = d.modelId.isEmpty && d.sizes.bodyWidthCm == 0;
@@ -491,6 +492,26 @@ class _DesignerScreenState extends State<DesignerScreen> {
                 },
               ),
           ]),
+        ]),
+      if (p != null)
+        StageSection(title: 'کجکول', children: [
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(p.kajkolCode.isEmpty ? 'کجکول' : 'کجکول (کد ${faDigits(p.kajkolCode)})'),
+            subtitle: Text(p.kajkolCode.isEmpty
+                ? 'کد کجکول این مدل در «تعریف ابزارهای مدل» وارد نشده است.'
+                : 'با تیک، کجکول با فاصلهٔ صفر پشت هر ابزار طناب در همهٔ مراحل قرار می‌گیرد.'),
+            value: d.kajkol,
+            onChanged: p.kajkolCode.isEmpty
+                ? null
+                : (v) => _changed(() {
+                      d.kajkol = v ?? false;
+                      d.kajkolCode = p.kajkolCode;
+                      DesignerLogic.applyModel(d, p);
+                      DesignerLogic.takFromSleeve(d);
+                    }),
+          ),
         ]),
       if (p != null)
         StageSection(
