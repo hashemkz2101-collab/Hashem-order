@@ -126,26 +126,45 @@ class LayoutPainter extends CustomPainter {
       _missing(canvas, area, b.code);
     } else {
       final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
-      final step = m.widthCm + b.repeatGapCm;
+      final step0 = m.widthCm + b.repeatGapCm;
       // گوشهٔ بیرونی: لبهٔ دور از طول نوار بیرون می‌زند؛ تصویر باید تا آنجا ادامه یابد
       final xMin = [0.0, b.farStartCut].reduce((p, q) => p < q ? p : q);
       final xMax = len - [0.0, b.farEndCut].reduce((p, q) => p < q ? p : q);
-      var x = step > 0 ? (xMin / step).floor() * step : 0.0;
-      var guard = 0;
-      while (x < xMax && guard++ < 5000) {
-        final dst = Rect.fromLTWH(x, -b.thickness, m.widthCm, b.thickness);
-        if (b.reversed || b.mirroredH) {
-          canvas.save();
-          canvas.translate(dst.center.dx, dst.center.dy);
-          canvas.scale(b.mirroredH ? -1 : 1, b.reversed ? -1 : 1);
-          canvas.translate(-dst.center.dx, -dst.center.dy);
-          canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
-          canvas.restore();
-        } else {
-          canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+      final mitS = b.farStartCut != 0, mitE = b.farEndCut != 0;
+      // مرز کاشی دقیقاً روی خط بریدگی (وسط ضخامت) تا گوشه‌ها تمیز بیایند؛
+      // اگر هر دو سر بریده‌اند، طول کاشی کمی کش می‌آید تا تعداد صحیح جا شود.
+      final xs = mitS ? b.farStartCut / 2 : 0.0;
+      final xe = mitE ? len - b.farEndCut / 2 : len;
+      var k = 1.0;
+      var origin = 0.0;
+      if (mitS && mitE && step0 > 0 && xe - xs >= step0) {
+        final cnt = ((xe - xs) / step0).round().clamp(1, 100000);
+        k = (xe - xs) / cnt / step0;
+        origin = xs;
+      } else if (mitE && !mitS && step0 > 0) {
+        origin = xe;
+      } else {
+        origin = xs;
+      }
+      final step = step0 * k;
+      final w = m.widthCm * k;
+      if (step > 0) {
+        var i = ((xMin - origin) / step).floor();
+        var guard = 0;
+        while (origin + i * step < xMax && guard++ < 5000) {
+          final dst = Rect.fromLTWH(origin + i * step, -b.thickness, w, b.thickness);
+          if (b.reversed || b.mirroredH) {
+            canvas.save();
+            canvas.translate(dst.center.dx, dst.center.dy);
+            canvas.scale(b.mirroredH ? -1 : 1, b.reversed ? -1 : 1);
+            canvas.translate(-dst.center.dx, -dst.center.dy);
+            canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+            canvas.restore();
+          } else {
+            canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+          }
+          i++;
         }
-        if (step <= 0) break;
-        x += step;
       }
     }
     _highlight(canvas, area, b.tag);
