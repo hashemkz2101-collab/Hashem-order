@@ -101,33 +101,47 @@ class FixedToolCatalog {
   }
 }
 
-/// یک جایگاه ابزار در الگوی آستین مدل
-class PresetSlot {
-  PresetSlot({this.code = '', this.fixed = false, this.gapMm = 2, this.kind = AssetKind.tools, this.label = ''});
+/// نام فارسی شمارهٔ ترتیبی برای عنوان بنوک‌ها
+const _ordinals = ['اول', 'دوم', 'سوم', 'چهارم', 'پنجم', 'ششم'];
+
+/// یک ابزار ثابت مدل (مثلاً شیرگ با کد ۲۱۱)؛ در آستین می‌تواند چند بار تکرار شود
+class FixedToolDef {
+  FixedToolDef({this.name = '', this.code = ''});
+  String name;
   String code;
-  bool fixed;
-  double gapMm;
-  AssetKind kind;
-  String label;
 
-  bool get isCap => kind == AssetKind.tappe;
-
-  Map<String, dynamic> toJson() => {'code': code, 'fixed': fixed, 'gapMm': gapMm, 'source': kind.key, 'label': label};
-  factory PresetSlot.fromJson(Map<String, dynamic> j) => PresetSlot(
-        code: ss(j['code']),
-        fixed: bb(j['fixed']),
-        gapMm: dd(j['gapMm'], 2),
-        kind: AssetKind.fromKey(ss(j['source'])),
-        label: ss(j['label']),
-      );
+  Map<String, dynamic> toJson() => {'name': name, 'code': code};
+  factory FixedToolDef.fromJson(Map<String, dynamic> j) => FixedToolDef(name: ss(j['name']), code: ss(j['code']));
 }
 
-/// تعریف طراحی یک مدل: ابزارهای ثابت و متغیر و مقادیر پیش‌فرض
+/// یک جایگاه ابزار در الگوی آستین مدل.
+/// [ref] می‌گوید این جایگاه کدام ورودی مدل را استفاده می‌کند:
+/// F1..Fn ابزار ثابت، B1..Bn بنوک، R رودک، CAP کپ.
+class PresetSlot {
+  PresetSlot({this.ref = 'B1', this.code = '', this.gapMm = 2});
+  String ref;
+
+  /// کد پیش‌فرض (فقط برای ورودی‌های متغیر)
+  String code;
+  double gapMm;
+
+  bool get fixed => ref.startsWith('F');
+  bool get isCap => ref == ModelPreset.capRef;
+  AssetKind get kind => isCap ? AssetKind.tappe : AssetKind.tools;
+
+  Map<String, dynamic> toJson() => {'ref': ref, 'code': code, 'gapMm': gapMm};
+  factory PresetSlot.fromJson(Map<String, dynamic> j) =>
+      PresetSlot(ref: ss(j['ref']), code: ss(j['code']), gapMm: dd(j['gapMm'], 2));
+}
+
+/// تعریف طراحی یک مدل: تعداد و ترتیب ابزارهای ثابت، بنوک‌ها، رودک و کپ
 class ModelPreset {
   ModelPreset({
     required this.modelId,
     this.category = DesignCategory.dastDooj,
     List<PresetSlot>? sleeveSlots,
+    List<FixedToolDef>? fixedDefs,
+    this.bonookCount = 2,
     this.jigTahiSideCount = 2,
     this.jigEdgeCount = 3,
     this.pantsToolCount = 2,
@@ -139,48 +153,88 @@ class ModelPreset {
     this.pendolFloorCm = 5,
     this.pendolKodokCount = 4,
     this.hasRodok = false,
-    Map<String, String>? fixedCodes,
-  })  : sleeveSlots = sleeveSlots ?? defaultSleeveSlots(),
-        fixedCodes = fixedCodes ?? {};
+  })  : fixedDefs = fixedDefs ?? defaultFixedDefs(),
+        sleeveSlots = sleeveSlots ?? defaultSleeveSlots();
 
   final String modelId;
   DesignCategory category;
   final List<PresetSlot> sleeveSlots;
 
-  /// آیا مدل رودک دارد (ابزار متغیر بین بنوک اول و بنوک دوم)
+  /// ابزارهای ثابت مدل (به تعداد تعریف‌شده؛ هر کدام یک ورودی در مرحلهٔ مدل)
+  final List<FixedToolDef> fixedDefs;
+
+  /// تعداد بنوک‌های مدل (هر کدام یک ورودی)
+  int bonookCount;
+
+  /// آیا مدل رودک دارد (ابزار متغیر بین بنوک‌ها)
   bool hasRodok;
 
-  /// کد ابزارهای ثابت مدل به‌ازای نام ابزار (زه، طناب، شیرگ، ...)
-  final Map<String, String> fixedCodes;
+  static const capRef = 'CAP';
+  static const rodokRef = 'R';
+  static String fixedRef(int i) => 'F${i + 1}';
+  static String bonookRef(int i) => 'B${i + 1}';
 
-  static const rodokLabel = 'رودک';
+  static int _num(String ref) => int.tryParse(ref.substring(1)) ?? 0;
 
-  /// آیا این جایگاه در این مدل فعال است (رودک فقط وقتی مدل دارد)
-  bool slotActive(PresetSlot s) => s.label != rodokLabel || hasRodok;
+  /// آیا این ارجاع در مدل فعلی معتبر است
+  bool refValid(String ref) {
+    if (ref == capRef) return true;
+    if (ref == rodokRef) return hasRodok;
+    if (ref.length < 2) return false;
+    final n = _num(ref);
+    if (ref.startsWith('F')) return n >= 1 && n <= fixedDefs.length;
+    if (ref.startsWith('B')) return n >= 1 && n <= bonookCount;
+    return false;
+  }
 
-  /// نام‌های ابزار ثابت مدل به ترتیب آستین (هر نام یک‌بار)
-  List<String> get fixedNames {
+  bool slotActive(PresetSlot s) => refValid(s.ref);
+
+  FixedToolDef? fixedDefOf(String ref) =>
+      ref.startsWith('F') && refValid(ref) ? fixedDefs[_num(ref) - 1] : null;
+
+  /// عنوان یک ارجاع: «شیرگ (۲)»، «بنوک اول»، «رودک»، «کپ»
+  String refTitle(String ref) {
+    if (ref == capRef) return 'کپ';
+    if (ref == rodokRef) return 'رودک';
+    final n = _num(ref);
+    if (ref.startsWith('F')) {
+      final d = n >= 1 && n <= fixedDefs.length ? fixedDefs[n - 1] : null;
+      return d == null || d.name.isEmpty ? 'ابزار ثابت $n' : '${d.name} (ثابت $n)';
+    }
+    if (ref.startsWith('B')) return 'بنوک ${_ordinals[(n - 1).clamp(0, _ordinals.length - 1)]}';
+    return ref;
+  }
+
+  /// همهٔ ارجاع‌های معتبر برای انتخاب در جایگاه‌ها
+  List<String> get allRefs => [
+        for (var i = 0; i < fixedDefs.length; i++) fixedRef(i),
+        for (var i = 0; i < bonookCount; i++) bonookRef(i),
+        if (hasRodok) rodokRef,
+        capRef,
+      ];
+
+  /// ورودی‌های متغیر مدل به ترتیب اولین استفاده در آستین (بنوک‌ها، رودک، کپ)
+  List<String> get variableRefs {
     final out = <String>[];
     for (final s in sleeveSlots) {
-      if (s.fixed && !s.isCap && s.label.isNotEmpty && !out.contains(s.label)) out.add(s.label);
+      if (!s.fixed && slotActive(s) && !out.contains(s.ref)) out.add(s.ref);
     }
     return out;
   }
 
-  /// کد فعلی یک ابزار ثابت (پیش‌فرض: کد اولین جایگاه با آن نام)
-  String fixedCodeFor(String name) {
-    final c = fixedCodes[name];
-    if (c != null && c.isNotEmpty) return c;
-    return sleeveSlots.firstWhere((s) => s.fixed && s.label == name, orElse: () => PresetSlot()).code;
-  }
-
-  /// عنوان یک جایگاه متغیر برای ورود کد: بنوک اول / رودک / بنوک دوم
-  String variableTitle(int slotIndex) {
-    final s = sleeveSlots[slotIndex];
-    if (s.isCap) return 'کپ';
-    if (s.label.isNotEmpty) return s.label;
-    final k = variableIndexes.where((i) => !sleeveSlots[i].isCap && i <= slotIndex).length;
-    return 'بنوک ${const ['اول', 'دوم', 'سوم', 'چهارم'][(k - 1).clamp(0, 3)]}';
+  /// هماهنگ‌کردن جایگاه‌ها با تعدادها: جایگاه‌های نامعتبر حذف می‌شوند،
+  /// ورودی‌های جدید که جایگاه ندارند پیش از کپ اضافه می‌شوند و کپ همیشه هست.
+  void syncSlots() {
+    sleeveSlots.removeWhere((s) => s.ref != rodokRef && !refValid(s.ref));
+    final used = sleeveSlots.map((s) => s.ref).toSet();
+    final missing = [
+      for (final r in allRefs)
+        if (r != capRef && !used.contains(r)) r,
+    ];
+    final capAt = sleeveSlots.indexWhere((s) => s.isCap);
+    final at = capAt < 0 ? sleeveSlots.length : capAt;
+    sleeveSlots.insertAll(at, [for (final r in missing) PresetSlot(ref: r, gapMm: 2)]);
+    if (!sleeveSlots.any((s) => s.isCap)) sleeveSlots.add(PresetSlot(ref: capRef));
   }
 
   /// تعداد ابزار کنار تویی (از اول آستین)
@@ -199,26 +253,31 @@ class ModelPreset {
 
   double get damanFloorMm => child ? 30 : 50;
 
-  List<int> get variableIndexes =>
-      [for (var i = 0; i < sleeveSlots.length; i++) if (!sleeveSlots[i].fixed && slotActive(sleeveSlots[i])) i];
+  /// الگوی پیش‌فرض: سه ابزار ثابت (زه، طناب، شیرگ) و دو بنوک
+  static List<FixedToolDef> defaultFixedDefs() => [
+        FixedToolDef(name: 'زه', code: '0'),
+        FixedToolDef(name: 'طناب', code: '900'),
+        FixedToolDef(name: 'شیرگ', code: '211'),
+      ];
 
-  /// ردیف‌های پیش‌فرض آستین برنامهٔ قبلی
   static List<PresetSlot> defaultSleeveSlots() => [
-        PresetSlot(code: '0', fixed: true, gapMm: 20, label: 'زه'),
-        PresetSlot(code: '248', label: 'بنوک اول'),
-        PresetSlot(code: '0', fixed: true, label: 'زه'),
-        PresetSlot(code: '900', fixed: true, label: 'طناب'),
-        PresetSlot(code: '211', fixed: true, label: 'شیرگ'),
-        PresetSlot(code: '', label: rodokLabel),
-        PresetSlot(code: '248', label: 'بنوک دوم'),
-        PresetSlot(code: '211', fixed: true, label: 'شیرگ'),
-        PresetSlot(code: '24', kind: AssetKind.tappe, label: 'کپ'),
+        PresetSlot(ref: 'F1', gapMm: 20),
+        PresetSlot(ref: 'B1', code: '248'),
+        PresetSlot(ref: 'F1'),
+        PresetSlot(ref: 'F2'),
+        PresetSlot(ref: 'F3'),
+        PresetSlot(ref: rodokRef),
+        PresetSlot(ref: 'B2', code: '248'),
+        PresetSlot(ref: 'F3'),
+        PresetSlot(ref: capRef, code: '24'),
       ];
 
   Map<String, dynamic> toJson() => {
         'modelId': modelId,
         'category': category.key,
         'sleeveSlots': sleeveSlots.map((e) => e.toJson()).toList(),
+        'fixedDefs': fixedDefs.map((e) => e.toJson()).toList(),
+        'bonookCount': bonookCount,
         'jigTahiSideCount': jigTahiSideCount,
         'jigEdgeCount': jigEdgeCount,
         'pantsToolCount': pantsToolCount,
@@ -230,16 +289,50 @@ class ModelPreset {
         'pendolFloorCm': pendolFloorCm,
         'pendolKodokCount': pendolKodokCount,
         'hasRodok': hasRodok,
-        'fixedCodes': fixedCodes,
       };
 
   factory ModelPreset.fromJson(Map<String, dynamic> j) {
     int clampI(Object? v, int def, int max) => ii(v, def).clamp(1, max);
-    final slots = ll(j['sleeveSlots']).map((e) => PresetSlot.fromJson(mm(e))).toList();
-    return ModelPreset(
+    final rawSlots = ll(j['sleeveSlots']).map((e) => mm(e)).toList();
+    List<FixedToolDef>? defs;
+    List<PresetSlot>? slots;
+    var bonooks = ii(j['bonookCount'], 2).clamp(1, 6);
+    if (j.containsKey('fixedDefs')) {
+      defs = ll(j['fixedDefs']).map((e) => FixedToolDef.fromJson(mm(e))).toList();
+      slots = rawSlots.map(PresetSlot.fromJson).toList();
+    } else if (rawSlots.isNotEmpty) {
+      // قالب قدیمی: ابزارهای ثابت با نام، متغیرها با ترتیب
+      defs = [];
+      slots = [];
+      final fixedCodes = mm(j['fixedCodes']);
+      var b = 0;
+      for (final s in rawSlots) {
+        final label = ss(s['label']);
+        final isCap = ss(s['source']) == AssetKind.tappe.key;
+        if (isCap) {
+          slots.add(PresetSlot(ref: capRef, code: ss(s['code']), gapMm: dd(s['gapMm'], 2)));
+        } else if (bb(s['fixed'])) {
+          var idx = defs.indexWhere((d) => d.name == label);
+          if (idx < 0) {
+            final fc = fixedCodes[label];
+            defs.add(FixedToolDef(name: label, code: fc != null && '$fc'.isNotEmpty ? '$fc' : ss(s['code'])));
+            idx = defs.length - 1;
+          }
+          slots.add(PresetSlot(ref: fixedRef(idx), gapMm: dd(s['gapMm'], 2)));
+        } else if (label == rodokLabel) {
+          slots.add(PresetSlot(ref: rodokRef, code: ss(s['code']), gapMm: dd(s['gapMm'], 2)));
+        } else {
+          slots.add(PresetSlot(ref: bonookRef(b++), code: ss(s['code']), gapMm: dd(s['gapMm'], 2)));
+        }
+      }
+      bonooks = b == 0 ? 1 : b.clamp(1, 6);
+    }
+    final p = ModelPreset(
       modelId: ss(j['modelId']),
       category: DesignCategory.fromKey(ss(j['category'])),
-      sleeveSlots: slots.isEmpty ? null : slots,
+      sleeveSlots: slots == null || slots.isEmpty ? null : slots,
+      fixedDefs: defs,
+      bonookCount: bonooks,
       jigTahiSideCount: ii(j['jigTahiSideCount'], 2).clamp(0, 12),
       jigEdgeCount: ii(j['jigEdgeCount'], 3).clamp(0, 12),
       pantsToolCount: clampI(j['pantsToolCount'], 2, 5),
@@ -251,23 +344,26 @@ class ModelPreset {
       pendolFloorCm: dd(j['pendolFloorCm'], 5),
       pendolKodokCount: clampI(j['pendolKodokCount'], 4, 20),
       hasRodok: bb(j['hasRodok']),
-      fixedCodes: mm(j['fixedCodes']).map((k, v) => MapEntry(k, '$v')),
     );
+    p.syncSlots();
+    return p;
   }
 
-  /// ساخت ردیف‌های آستین از الگو و کدهای متغیر
+  static const rodokLabel = 'رودک';
+
+  /// ساخت ردیف‌های آستین از الگو و کدهای متغیر (به ترتیب [variableRefs])
   List<DecorationRow> buildSleeveRows(List<String> variableCodes, {String tappeCode = ''}) {
+    final refs = variableRefs;
     final rows = <DecorationRow>[];
-    var v = 0;
     for (final s in sleeveSlots) {
       if (!slotActive(s)) continue;
       var code = s.code;
       if (s.fixed) {
-        final f = fixedCodes[s.label];
-        if (f != null && f.isNotEmpty) code = f;
+        final def = fixedDefOf(s.ref);
+        if (def != null && def.code.isNotEmpty) code = def.code;
       } else {
-        final given = v < variableCodes.length ? variableCodes[v].trim() : '';
-        v++;
+        final k = refs.indexOf(s.ref);
+        final given = k >= 0 && k < variableCodes.length ? variableCodes[k].trim() : '';
         if (given.isNotEmpty) code = given;
         if (s.isCap && given.isEmpty && tappeCode.isNotEmpty && code.isEmpty) code = tappeCode;
       }

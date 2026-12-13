@@ -79,9 +79,43 @@ void main() {
 
   test('model builds sleeve from fixed and variable codes', () {
     final p = ModelPreset(modelId: 'm');
-    final rows = p.buildSleeveRows(['300', '301', '302', '55']);
-    expect(rows.map((r) => r.code).toList(), ['0', '300', '0', '900', '211', '301', '211', '302', '55']);
+    final rows = p.buildSleeveRows(['300', '301', '55']);
+    expect(rows.map((r) => r.code).toList(), ['0', '300', '0', '900', '211', '301', '211', '55']);
     expect(FixedToolCatalog.defaults().kindOf('900'), FixedToolKind.tanab);
+  });
+
+  test('model inputs follow counts: 3 fixed, 3 bonook, rodok, cap', () {
+    final p = ModelPreset(modelId: 'm')
+      ..bonookCount = 3
+      ..hasRodok = true;
+    p.syncSlots();
+    expect(p.variableRefs, ['B1', 'R', 'B2', 'B3', 'CAP']);
+    expect(p.fixedDefs.length, 3);
+    // رودک حذف شود: ورودی آن هم برمی‌گردد
+    p.hasRodok = false;
+    expect(p.variableRefs, ['B1', 'B2', 'B3', 'CAP']);
+    // کم کردن بنوک
+    p.bonookCount = 1;
+    p.syncSlots();
+    expect(p.variableRefs, ['B1', 'CAP']);
+    // ذخیره و بازیابی
+    final q = ModelPreset.fromJson(p.toJson());
+    expect(q.variableRefs, ['B1', 'CAP']);
+    expect(q.fixedDefs.map((e) => e.code).toList(), ['0', '900', '211']);
+  });
+
+  test('legacy preset json migrates to refs', () {
+    final q = ModelPreset.fromJson({
+      'modelId': 'x',
+      'sleeveSlots': [
+        {'code': '0', 'fixed': true, 'label': 'زه', 'gapMm': 20, 'source': 'tools'},
+        {'code': '248', 'label': 'بنوک اول', 'source': 'tools'},
+        {'code': '24', 'label': 'کپ', 'source': 'tappe'},
+      ],
+      'fixedCodes': {'زه': '00'},
+    });
+    expect(q.fixedDefs.single.code, '00');
+    expect(q.buildSleeveRows(['7']).map((r) => r.code).toList(), ['00', '7', '24']);
   });
 
   test('ring corners are cut at 45 degrees for 90 degree corners', () {

@@ -462,25 +462,27 @@ class _DesignerScreenState extends State<DesignerScreen> {
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text('دسته: ${p.category.label} — ${faDigits(p.sleeveSlots.length)} ابزار آستین، '
-                  '${faDigits(p.variableIndexes.length)} متغیر',
+                  '${faDigits(p.variableRefs.length)} متغیر',
                   style: const TextStyle(color: Colors.black54)),
             ),
         ],
       ),
       if (p != null)
-        StageSection(title: 'ابزارهای ثابت مدل (کد هر ابزار)', children: [
-          const Text('این ابزارها در همهٔ سفارش‌های این مدل ثابت‌اند و در آستین با همین کدها قرار می‌گیرند.',
-              style: TextStyle(color: Colors.black54)),
+        StageSection(title: 'ابزارهای ثابت مدل (${faDigits(p.fixedDefs.length)} ابزار)', children: [
+          Text(p.fixedDefs.isEmpty
+              ? 'این مدل ابزار ثابت ندارد. تعداد را در «تعریف ابزارهای مدل» تغییر دهید.'
+              : 'این ابزارها در همهٔ سفارش‌های این مدل ثابت‌اند و در آستین طبق ترتیب تعریف مدل (با تکرار) قرار می‌گیرند.',
+              style: const TextStyle(color: Colors.black54)),
           const SizedBox(height: 8),
           wrapFields([
-            for (final name in p.fixedNames)
+            for (var i = 0; i < p.fixedDefs.length; i++)
               TextValueField(
-                key: ValueKey('fixed-$name-${d.modelId}'),
-                label: name,
-                value: p.fixedCodeFor(name),
-                width: 130,
+                key: ValueKey('fixed-$i-${p.fixedDefs[i].name}-${d.modelId}'),
+                label: '${p.fixedDefs[i].name.isEmpty ? 'ابزار ثابت' : p.fixedDefs[i].name} (${faDigits(i + 1)})',
+                value: p.fixedDefs[i].code,
+                width: 150,
                 onChanged: (v) {
-                  p.fixedCodes[name] = v.trim();
+                  p.fixedDefs[i].code = v.trim();
                   _store.savePreset(p);
                   _changed(() {
                     DesignerLogic.applyModel(d, p);
@@ -492,43 +494,30 @@ class _DesignerScreenState extends State<DesignerScreen> {
         ]),
       if (p != null)
         StageSection(
-          title: 'ابزارهای متغیر آستین',
-          actions: [
-            FilterChip(
-              label: const Text('رودک دارد'),
-              selected: p.hasRodok,
-              onSelected: (v) {
-                p.hasRodok = v;
-                _store.savePreset(p);
-                _changed(() {
-                  d.variableCodes = [];
-                  DesignerLogic.applyModel(d, p);
-                  DesignerLogic.takFromSleeve(d);
-                });
-              },
-            ),
-          ],
+          title: 'ابزارهای متغیر آستین (${faDigits(p.variableRefs.length)} ورودی)',
           children: [
-            const Text('ترتیب آستین: بنوک اول، رودک (اگر مدل دارد)، بنوک دوم. با وارد کردن کدها آستین خودکار طراحی می‌شود.',
-                style: TextStyle(color: Colors.black54)),
+            Text('بنوک: ${faDigits(p.bonookCount)} — رودک: ${p.hasRodok ? 'دارد' : 'ندارد'} — یک ورودی برای کپ. '
+                'تعداد ورودی‌ها از «تعریف ابزارهای مدل» می‌آید و ترتیب آن‌ها همان ترتیب آستین است.',
+                style: const TextStyle(color: Colors.black54)),
             const SizedBox(height: 8),
-            for (var k = 0; k < p.variableIndexes.length; k++) _variableField(p, k),
+            for (var k = 0; k < p.variableRefs.length; k++) _variableField(p, k),
           ],
         ),
     ];
   }
 
   Widget _variableField(ModelPreset p, int k) {
-    final slot = p.sleeveSlots[p.variableIndexes[k]];
+    final ref = p.variableRefs[k];
+    final slot = p.sleeveSlots.firstWhere((s) => s.ref == ref);
     while (d.variableCodes.length <= k) {
       d.variableCodes.add('');
     }
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(children: [
-        SizedBox(width: 150, child: Text(p.variableTitle(p.variableIndexes[k]))),
+        SizedBox(width: 150, child: Text(p.refTitle(ref))),
         TextValueField(
-          key: ValueKey('var-$k-${d.modelId}'),
+          key: ValueKey('var-$k-$ref-${d.modelId}'),
           label: slot.code.isEmpty ? 'کد' : 'کد (پیش‌فرض ${slot.code})',
           value: d.variableCodes[k],
           width: 160,
@@ -548,8 +537,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
     final res = await showModelPresetDialog(context, preset: p, title: m.name, catalog: _settings.catalog);
     if (res == null) return;
     await _store.savePreset(res);
+    final sameInputs = p.variableRefs.join(',') == res.variableRefs.join(',');
     _changed(() {
       _preset = res;
+      if (!sameInputs) d.variableCodes = [];
       DesignerLogic.applyModel(d, res);
       DesignerLogic.takFromSleeve(d);
     });
