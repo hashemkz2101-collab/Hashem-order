@@ -59,11 +59,14 @@ class Band {
 
 /// یک تصویر منفرد (جان‌تک، ول، کودوک، ابزار وسط)
 class Sprite {
-  Sprite({required this.kind, required this.code, required this.rect, this.tag = ''});
+  Sprite({required this.kind, required this.code, required this.rect, this.tag = '', this.clip});
   final AssetKind kind;
   final String code;
   final Rect rect;
   final String tag;
+
+  /// اگر مقدار داشته باشد، بخشی از تصویر که بیرون این کادر است مخفی (ماسک) می‌شود
+  final Rect? clip;
 }
 
 /// ناحیه‌ای که با تصویر پر می‌شود (تویی)
@@ -524,33 +527,39 @@ class LayoutEngine {
       final x0 = X(th + tSide);
       final region = Rect.fromLTRB(math.min(x0, xi), nb + tSide, math.max(x0, xi), sideBottom - tSide);
       if (region.width > 0 && region.height > 0) {
+        // ردیف وسط (تپهٔ اصلی) روی مبدا قفل است؛ دو ردیف تپهٔ دوم در هر طرف:
+        //  ردیف ±۱ بین تپه‌های مرکزی (نیم‌گام جابه‌جا)، ردیف ±۲ هم‌تراز ردیف مرکزی.
+        // همه عمودی با یک فاصله تکرار می‌شوند و بیرون کادر وسط زیح مخفی می‌شوند.
         final code1 = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
-        _stackSprites(out, code1, region, region.center.dx, j.tappe1GapMm / 10, 0, 'jigTappe1');
-        // تپهٔ دوم: دو ردیف، یکی در هر طرف تپهٔ اصلی (فاصلهٔ افقی از وسط ناحیه)
+        final code2 = j.tappe2Code.trim().isNotEmpty ? j.tappe2Code : code1;
+        final gap = j.tappe1GapMm / 10;
+        final cx0 = region.center.dx;
+        final dx = j.tappe2OffsetXMm.abs() / 10;
+        _tileRow(out, code1, region, cx0, gap, false, 0, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
-          _stackSprites(out, j.tappe2Code, region, region.center.dx + dir * j.tappe2OffsetXMm.abs() / 10,
-              j.tappe2GapMm / 10, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
         }
       }
     }
   }
 
-  /// تصویرهای یک کد را عمودی و با فاصلهٔ ثابت، وسط‌چین در ناحیه می‌چیند (فقط آن‌هایی که کامل جا می‌شوند)
-  void _stackSprites(CanvasLayout out, String code, Rect region, double cx, double gap, double offY, String tag) {
+  /// یک ردیف عمودی تپه با فاصلهٔ ثابت: یک تپه روی مرکز ناحیه (یا نیم‌گام جابه‌جا)، ادامه به بالا و پایین؛
+  /// بخش بیرون از [region] مخفی می‌شود.
+  void _tileRow(CanvasLayout out, String code, Rect region, double cx, double gap, bool halfStep, double offY, String tag) {
     if (code.trim().isEmpty) return;
     final kind = kindOfCode(code);
     final m = _m(kind, code);
     if (m.heightCm <= 0 || m.widthCm <= 0) return;
     final step = m.heightCm + gap;
     if (step <= 0.01) return;
-    final n = ((region.height + gap) / step).floor();
-    if (n < 1) return;
-    if (cx - m.widthCm / 2 < region.left - 1e-6 || cx + m.widthCm / 2 > region.right + 1e-6) return; // از کادر بیرون می‌زند
-    final total = n * m.heightCm + (n - 1) * gap;
-    var y = region.center.dy - total / 2 + offY;
-    for (var i = 0; i < n; i++) {
-      out.sprites.add(Sprite(kind: kind, code: code, rect: Rect.fromLTWH(cx - m.widthCm / 2, y, m.widthCm, m.heightCm), tag: tag));
-      y += step;
+    final cy = region.center.dy + offY + (halfStep ? step / 2 : 0);
+    final k = (region.height / step).ceil() + 2;
+    for (var i = -k; i <= k; i++) {
+      final top = cy + i * step - m.heightCm / 2;
+      final rect = Rect.fromLTWH(cx - m.widthCm / 2, top, m.widthCm, m.heightCm);
+      if (!rect.overlaps(region)) continue;
+      out.sprites.add(Sprite(kind: kind, code: code, rect: rect, tag: tag, clip: region));
     }
   }
 

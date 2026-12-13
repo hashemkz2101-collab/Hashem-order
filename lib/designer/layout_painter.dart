@@ -215,11 +215,14 @@ class LayoutPainter extends CustomPainter {
     final paint = Paint()
       ..filterQuality = FilterQuality.medium
       ..blendMode = s.tag.startsWith('jigTappe') ? BlendMode.multiply : BlendMode.srcOver;
+    canvas.save();
+    if (s.clip != null) canvas.clipRect(s.clip!);
     if (img == null) {
       _missing(canvas, s.rect, s.code);
     } else {
       canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), s.rect, paint);
     }
+    canvas.restore();
     _highlight(canvas, s.rect, s.tag);
   }
 
