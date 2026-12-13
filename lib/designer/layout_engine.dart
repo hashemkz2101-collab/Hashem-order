@@ -468,14 +468,14 @@ class LayoutEngine {
     final te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
 
     final tahiTop = math.max(nb, r.top + j.tahiTopCm);
-    final tahiBottom = r.bottom - j.tahiBottomGapMm / 10 - te;
+    final tahiBottom = r.bottom - j.tahiBottomGapMm / 10; // مبدا: ابتدای ابزار ۱ کنار زیح (لبهٔ جیگ)
     if (tahiBottom <= tahiTop + 1) {
       out.warnings.add('برای تویی جای کافی در جیگ نیست؛ تعداد ابزار کنار زیح یا فاصله‌ها را کم کنید.');
       return;
     }
 
     // پایین ابزارهای کنار تویی (مستقل از کف تویی) و طول خم
-    final sideBottom = math.min(math.max(r.bottom - te - j.sideBottomGapMm / 10, nb + tSide + 1), r.bottom);
+    final sideBottom = math.min(math.max(r.bottom - j.sideBottomGapMm / 10, nb + tSide + 1), r.bottom);
     final maxBend = math.max(1.0, (r.width / 2 - te) - th);
     final bendEnd = th + (j.sideBendCm > 0 ? math.min(math.max(j.sideBendCm, 0.5), maxBend) : maxBend);
 
