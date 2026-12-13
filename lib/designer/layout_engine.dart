@@ -1,7 +1,7 @@
 // موتور چیدمان: از تنظیمات طراحی، فهرست نوارها و تصاویر قابل رسم (به سانتی‌متر) می‌سازد.
 // منطق‌ها مطابق DecorationGeometry برنامهٔ قبلی (sleeveLayout، janTakLayout، pendol و ...).
 import 'dart:math' as math;
-import 'dart:ui' show Offset, Rect, Path;
+import 'dart:ui' show Offset, Rect, Path, PathOperation;
 
 import 'asset_library.dart';
 import 'design_models.dart';
@@ -541,6 +541,11 @@ class LayoutEngine {
         ..lineTo(x0, nb + tSide)
         ..lineTo(X(nOuter), nb + tSide)
         ..close();
+      // تپه‌ها هرگز روی هیچ ابزاری (شکل واقعی نوارها و زمینهٔ سفید فاصله‌ها) نمی‌افتند
+      var mask = poly;
+      for (final b in out.bands) {
+        mask = Path.combine(PathOperation.difference, mask, _bandShape(b));
+      }
       final region = Rect.fromLTRB(math.min(x0, xi), top0, math.max(x0, xi), bot0);
       if (region.width > 0 && region.height > 0) {
         final lowerCx = (x0 + xi) / 2; // محور تپه‌ها: وسط عرض بخش پایینی
@@ -552,13 +557,33 @@ class LayoutEngine {
         final gap = j.tappe1GapMm / 10;
         final cx0 = lowerCx;
         final dx = j.tappe2OffsetXMm.abs() / 10;
-        _tileRow(out, code1, region, poly, cx0, gap, false, 0, 'jigTappe1');
+        _tileRow(out, code1, region, mask, cx0, gap, false, 0, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
-          _tileRow(out, code2, region, poly, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
-          _tileRow(out, code2, region, poly, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
         }
       }
     }
+  }
+
+  /// شکل واقعی یک نوار (ذوزنقهٔ گوشه‌دار + زمینهٔ سفید فاصله) در مختصات بوم
+  Path _bandShape(Band b) {
+    final c = math.cos(b.angle), sn = math.sin(b.angle);
+    Offset w(double x, double y) => Offset(b.a.dx + x * c - y * sn, b.a.dy + x * sn + y * c);
+    final len = b.length, t = b.thickness;
+    final path = Path();
+    void poly(List<Offset> pts) {
+      path.moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      path.close();
+    }
+    poly([w(0, 0), w(len, 0), w(len - b.farEndCut, -t), w(b.farStartCut, -t)]);
+    if (b.padGapCm > 0) {
+      poly([w(-b.padStartCut, b.padGapCm), w(len + b.padEndCut, b.padGapCm), w(len, 0), w(0, 0)]);
+    }
+    return path;
   }
 
   /// یک ردیف عمودی تپه با فاصلهٔ ثابت: یک تپه روی مرکز ناحیه (یا نیم‌گام جابه‌جا)، ادامه به بالا و پایین؛
