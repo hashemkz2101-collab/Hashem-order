@@ -66,7 +66,7 @@ class Sprite {
   final String tag;
 
   /// اگر مقدار داشته باشد، بخشی از تصویر که بیرون این کادر است مخفی (ماسک) می‌شود
-  final Rect? clip;
+  final Path? clip;
 }
 
 /// ناحیه‌ای که با تصویر پر می‌شود (تویی)
@@ -525,20 +525,32 @@ class LayoutEngine {
       // دل زیح: تپهٔ اصلی (وسط، فقط فاصلهٔ عمودی) و تپهٔ دوم (متحرک افقی/عمودی)
       final xi = side > 0 ? r.right - te : r.left + te;
       final x0 = X(th + tSide);
-      final region = Rect.fromLTRB(math.min(x0, xi), nb + tSide, math.max(x0, xi), sideBottom - tSide);
+      // کل فضای وسط (دل زیح): از لبهٔ داخلی ابزارهای کنار زیح و کنار تویی/یقه، شامل بخش بالا کنار یقه
+      final top0 = r.top + te;
+      final bot0 = sideBottom - tSide;
+      final poly = Path()
+        ..moveTo(X(nOuter), top0)
+        ..lineTo(xi, top0)
+        ..lineTo(xi, bot0)
+        ..lineTo(x0, bot0)
+        ..lineTo(x0, nb + tSide)
+        ..lineTo(X(nOuter), nb + tSide)
+        ..close();
+      final region = Rect.fromLTRB(math.min(x0, xi), top0, math.max(x0, xi), bot0);
       if (region.width > 0 && region.height > 0) {
+        final lowerCx = (x0 + xi) / 2; // محور تپه‌ها: وسط عرض بخش پایینی
         // ردیف وسط (تپهٔ اصلی) روی مبدا قفل است؛ دو ردیف تپهٔ دوم در هر طرف:
         //  ردیف ±۱ بین تپه‌های مرکزی (نیم‌گام جابه‌جا)، ردیف ±۲ هم‌تراز ردیف مرکزی.
         // همه عمودی با یک فاصله تکرار می‌شوند و بیرون کادر وسط زیح مخفی می‌شوند.
         final code1 = j.centerCode.trim().isNotEmpty ? j.centerCode : d.tappe.code;
         final code2 = j.tappe2Code.trim().isNotEmpty ? j.tappe2Code : code1;
         final gap = j.tappe1GapMm / 10;
-        final cx0 = region.center.dx;
+        final cx0 = lowerCx;
         final dx = j.tappe2OffsetXMm.abs() / 10;
-        _tileRow(out, code1, region, cx0, gap, false, 0, 'jigTappe1');
+        _tileRow(out, code1, region, poly, cx0, gap, false, 0, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
-          _tileRow(out, code2, region, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
-          _tileRow(out, code2, region, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, poly, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, poly, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
         }
       }
     }
@@ -546,7 +558,7 @@ class LayoutEngine {
 
   /// یک ردیف عمودی تپه با فاصلهٔ ثابت: یک تپه روی مرکز ناحیه (یا نیم‌گام جابه‌جا)، ادامه به بالا و پایین؛
   /// بخش بیرون از [region] مخفی می‌شود.
-  void _tileRow(CanvasLayout out, String code, Rect region, double cx, double gap, bool halfStep, double offY, String tag) {
+  void _tileRow(CanvasLayout out, String code, Rect region, Path mask, double cx, double gap, bool halfStep, double offY, String tag) {
     if (code.trim().isEmpty) return;
     final kind = kindOfCode(code);
     final m = _m(kind, code);
@@ -559,7 +571,7 @@ class LayoutEngine {
       final top = cy + i * step - m.heightCm / 2;
       final rect = Rect.fromLTWH(cx - m.widthCm / 2, top, m.widthCm, m.heightCm);
       if (!rect.overlaps(region)) continue;
-      out.sprites.add(Sprite(kind: kind, code: code, rect: rect, tag: tag, clip: region));
+      out.sprites.add(Sprite(kind: kind, code: code, rect: rect, tag: tag, clip: mask));
     }
   }
 

@@ -216,11 +216,14 @@ class LayoutPainter extends CustomPainter {
       ..filterQuality = FilterQuality.medium
       ..blendMode = s.tag.startsWith('jigTappe') ? BlendMode.multiply : BlendMode.srcOver;
     canvas.save();
-    if (s.clip != null) canvas.clipRect(s.clip!);
+    if (s.clip != null) canvas.clipPath(s.clip!);
     if (img == null) {
       _missing(canvas, s.rect, s.code);
     } else {
-      canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), s.rect, paint);
+      // یک پیکسل حاشیه کنار می‌رود تا آخرین ردیف پیکسل تصویر کشیده/تکرار نشود
+      final inset = s.tag.startsWith('jigTappe') ? 1.0 : 0.0;
+      final src = Rect.fromLTWH(inset, inset, img.width - 2 * inset, img.height - 2 * inset);
+      canvas.drawImageRect(img, src, s.rect, paint);
     }
     canvas.restore();
     _highlight(canvas, s.rect, s.tag);
