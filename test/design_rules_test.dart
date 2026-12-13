@@ -138,6 +138,22 @@ void main() {
     expect(d.pants.rows.length, 1);
   });
 
+  test('cap code is tappe code + k and follows tappe changes', () {
+    final d = GarmentDesign(garmentId: 'g');
+    final p = ModelPreset(modelId: 'm');
+    d.tappe.code = '120';
+    DesignerLogic.applyModel(d, p);
+    expect(d.sleeve.rows.last.code, '120k');
+    expect(d.frontTrim.daman.last.code, '120k');
+    expect(d.frontTrim.rekab.capCode, '120k');
+    d.frontTrim.daman.last.code = '777'; // تغییر دستی کاربر
+    d.tappe.code = '130';
+    DesignerLogic.onTappeCodeChanged(d, '120');
+    expect(d.sleeve.rows.last.code, '130k');
+    expect(d.frontTrim.daman.last.code, '777');
+    expect(d.frontTrim.rekab.capCode, '130k');
+  });
+
   test('ring corners are cut at 45 degrees for 90 degree corners', () {
     final engine = LayoutEngine((k, c) => null); // هر ردیف ۱ سانتی ضخامت
     final out = CanvasLayout(widthCm: 40, heightCm: 40, title: '');

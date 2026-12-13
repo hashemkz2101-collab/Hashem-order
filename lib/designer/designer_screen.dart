@@ -349,13 +349,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
   List<Widget> _tappeEditor() {
     final t = d.tappe;
     void upd(void Function() f) => _changed(() {
+          final old = t.code;
           f();
           DesignerLogic.syncTappe(d, _settings);
-          if (_preset != null && d.sleeve.rows.isNotEmpty) {
-            // کپ آستین که از تپه می‌آید به‌روز شود
-            final cap = d.sleeve.rows.lastWhere((r) => r.isCap, orElse: () => DecorationRow());
-            if (cap.isCap && !cap.fixed && t.code.isNotEmpty) cap.code = t.code;
-          }
+          if (t.code != old) DesignerLogic.onTappeCodeChanged(d, old);
         });
     final path = _assets?.pathFor(AssetKind.tappe, t.code);
     return [

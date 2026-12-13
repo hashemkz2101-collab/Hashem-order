@@ -7,6 +7,35 @@ class DesignerLogic {
   /// کاتالوگ ابزارهای ثابت (برای تشخیص طناب)؛ صفحهٔ طراحی پس از خواندن تنظیمات مقدار می‌دهد
   static FixedToolCatalog catalog = FixedToolCatalog.defaults();
 
+  /// کد کپ خودکار: کد تپه به‌علاوهٔ «k» (مثلاً ۱۲۰ ← ۱۲۰k)
+  static String capCodeFor(String tappeCode) => tappeCode.trim().isEmpty ? '' : '${tappeCode.trim()}k';
+
+  /// با تغییر کد تپه، کپ‌هایی که هنوز کد خودکار دارند (یا خالی‌اند) در همهٔ بخش‌ها به‌روز می‌شوند؛
+  /// کپی که کاربر خودش تغییر داده دست نمی‌خورد.
+  static void onTappeCodeChanged(GarmentDesign d, String oldTappeCode) {
+    final oldAuto = capCodeFor(oldTappeCode);
+    final fresh = capCodeFor(d.tappe.code);
+    bool follows(String c) => c.isEmpty || c == oldAuto || c == oldTappeCode || c == '24';
+    for (final rows in [
+      d.sleeve.rows,
+      d.pants.rows,
+      d.tak.rows,
+      d.jig.tahiSideRows,
+      d.jig.edgeRows,
+      d.frontTrim.daman,
+      d.backTrim.daman,
+      d.pendol.rows,
+      d.backCollarRows,
+    ]) {
+      for (final r in rows) {
+        if (r.isCap && follows(r.code)) r.code = fresh;
+      }
+    }
+    for (final t in [d.frontTrim, d.backTrim]) {
+      if (follows(t.rekab.capCode)) t.rekab.capCode = fresh;
+    }
+  }
+
   static bool _isTanab(DecorationRow r) =>
       !r.kajkol && r.kind == AssetKind.tools && catalog.kindOf(r.code) == FixedToolKind.tanab;
 
@@ -84,7 +113,7 @@ class DesignerLogic {
     }
     d.kajkolCode = p.kajkolCode;
     final old = d.sleeve.rows.where((r) => !r.kajkol).toList();
-    final rows = p.buildSleeveRows(d.variableCodes, tappeCode: d.tappe.code);
+    final rows = p.buildSleeveRows(d.variableCodes, tappeCode: capCodeFor(d.tappe.code));
     // فاصله‌هایی که کاربر قبلاً در آستین تغییر داده حفظ شود
     if (old.length == rows.length) {
       for (var i = 0; i < rows.length; i++) {
@@ -96,7 +125,7 @@ class DesignerLogic {
       ..addAll(rows);
     d.sleeve.janTak.horizontalGapMm = d.sleeve.janTak.horizontalGapMm == 20 ? p.janTakGapMm : d.sleeve.janTak.horizontalGapMm;
     // مقادیر پیش‌فرض بقیهٔ بخش‌ها (فقط اگر خالی باشند)
-    final cap = d.tappe.code;
+    final cap = capCodeFor(d.tappe.code);
     if (d.frontTrim.daman.isEmpty) {
       d.frontTrim.daman.addAll([
         DecorationRow(code: '0', fixed: true, gapMm: 0),
@@ -105,6 +134,7 @@ class DesignerLogic {
       ].take(p.damanToolCount < 3 ? p.damanToolCount : 3));
       d.frontTrim.damanFloorMm = p.damanFloorMm;
     }
+    if (d.frontTrim.rekab.capCode.isEmpty) d.frontTrim.rekab.capCode = cap;
     if (d.frontTrim.rekab.rows.isEmpty) {
       d.frontTrim.rekab.rows.add(DecorationRow(code: '0', fixed: true, gapMm: 1));
     }

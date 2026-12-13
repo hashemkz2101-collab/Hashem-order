@@ -371,7 +371,7 @@ class ModelPreset {
         final k = refs.indexOf(s.ref);
         final given = k >= 0 && k < variableCodes.length ? variableCodes[k].trim() : '';
         if (given.isNotEmpty) code = given;
-        if (s.isCap && given.isEmpty && tappeCode.isNotEmpty && code.isEmpty) code = tappeCode;
+        if (s.isCap && given.isEmpty && tappeCode.isNotEmpty) code = tappeCode;
       }
       rows.add(DecorationRow(code: code, kind: s.kind, gapMm: s.gapMm, fixed: s.fixed));
     }
