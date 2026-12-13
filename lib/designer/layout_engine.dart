@@ -527,9 +527,9 @@ class LayoutEngine {
       final x0 = X(th + tSide);
       // کل فضای وسط (دل زیح): از لبهٔ داخلی ابزارهای کنار زیح و کنار تویی/یقه، شامل بخش بالا کنار یقه
       final top0 = r.top + te;
-      final bot0 = sideBottom - tSide;
+      final botEdge = r.bottom - te; // لبهٔ داخلی ابزارهای کنار زیح: تپه‌ها هرگز از آن عبور نمی‌کنند
+      final bot0 = math.min(sideBottom - tSide, botEdge);
       // اگر خم کوتاه‌تر از ابزارهای کنار زیح باشد، فضای کنار انتهای خم تا حلقهٔ بیرونی هم جزو دل زیح است
-      final botEdge = r.bottom - te;
       final xb = X(bendEnd);
       final poly = Path()
         ..moveTo(X(nOuter), top0)
