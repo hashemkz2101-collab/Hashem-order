@@ -478,6 +478,8 @@ class JigConfig {
     this.centerCode = '',
     this.tahiBottomGapMm = 22,
     this.tahiTopCm = 11,
+    this.sideBottomGapMm = 22,
+    this.sideBendCm = 0,
     List<DecorationRow>? tahiSideRows,
     List<DecorationRow>? edgeRows,
     this.note = '',
@@ -494,6 +496,12 @@ class JigConfig {
   /// شروع تویی از بالای جیگ
   double tahiTopCm;
 
+  /// فاصلهٔ انتهای پایین ابزارهای کنار تویی از کف جیگ (میلی‌متر)
+  double sideBottomGapMm;
+
+  /// طول خم پایین ابزارهای کنار تویی به سمت بیرون (سانتی‌متر)؛ ۰ = تا حلقهٔ بیرونی
+  double sideBendCm;
+
   /// ابزارهای کنار تویی (از اول آستین)
   final List<DecorationRow> tahiSideRows;
 
@@ -506,6 +514,8 @@ class JigConfig {
         'centerCode': centerCode,
         'tahiBottomGapMm': tahiBottomGapMm,
         'tahiTopCm': tahiTopCm,
+        'sideBottomGapMm': sideBottomGapMm,
+        'sideBendCm': sideBendCm,
         'tahiSideRows': tahiSideRows.map((e) => e.toJson()).toList(),
         'edgeRows': edgeRows.map((e) => e.toJson()).toList(),
         'note': note,
@@ -516,6 +526,8 @@ class JigConfig {
         centerCode: ss(j['centerCode']),
         tahiBottomGapMm: dd(j['tahiBottomGapMm'], 22),
         tahiTopCm: dd(j['tahiTopCm'], 11),
+        sideBottomGapMm: dd(j['sideBottomGapMm'], 22),
+        sideBendCm: dd(j['sideBendCm']),
         tahiSideRows: DecorationRow.listFrom(j['tahiSideRows']),
         edgeRows: DecorationRow.listFrom(j['edgeRows']),
         note: ss(j['note']),

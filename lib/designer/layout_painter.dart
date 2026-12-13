@@ -127,9 +127,12 @@ class LayoutPainter extends CustomPainter {
     } else {
       final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
       final step = m.widthCm + b.repeatGapCm;
-      var x = 0.0;
+      // گوشهٔ بیرونی: لبهٔ دور از طول نوار بیرون می‌زند؛ تصویر باید تا آنجا ادامه یابد
+      final xMin = [0.0, b.farStartCut].reduce((p, q) => p < q ? p : q);
+      final xMax = len - [0.0, b.farEndCut].reduce((p, q) => p < q ? p : q);
+      var x = step > 0 ? (xMin / step).floor() * step : 0.0;
       var guard = 0;
-      while (x < len && guard++ < 5000) {
+      while (x < xMax && guard++ < 5000) {
         final dst = Rect.fromLTWH(x, -b.thickness, m.widthCm, b.thickness);
         if (b.reversed || b.mirroredH) {
           canvas.save();

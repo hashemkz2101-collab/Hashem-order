@@ -474,6 +474,11 @@ class LayoutEngine {
       return;
     }
 
+    // پایین ابزارهای کنار تویی (مستقل از کف تویی) و طول خم
+    final sideBottom = math.min(math.max(r.bottom - te - j.sideBottomGapMm / 10, nb + tSide + 1), r.bottom);
+    final maxBend = math.max(1.0, (r.width / 2 - te) - th);
+    final bendEnd = th + (j.sideBendCm > 0 ? math.min(math.max(j.sideBendCm, 0.5), maxBend) : maxBend);
+
     // تویی
     if (j.tahiCode.trim().isNotEmpty) {
       out.bands.add(Band(
@@ -488,8 +493,8 @@ class LayoutEngine {
         Offset(X(nh), r.top),
         Offset(X(nh), nb),
         Offset(X(th), nb),
-        Offset(X(th), tahiBottom),
-        Offset(side > 0 ? r.right - te : r.left + te, tahiBottom),
+        Offset(X(th), sideBottom),
+        Offset(X(bendEnd), sideBottom),
       ];
       if (side < 0) pts = pts.reversed.toList();
       ringPolyline(out, j.tahiSideRows, pts);
@@ -501,8 +506,8 @@ class LayoutEngine {
         final poly = Path()
           ..moveTo(X(nOuter), r.top + te)
           ..lineTo(xi, r.top + te)
-          ..lineTo(xi, tahiBottom - tSide)
-          ..lineTo(X(th + tSide), tahiBottom - tSide)
+          ..lineTo(xi, sideBottom - tSide)
+          ..lineTo(X(th + tSide), sideBottom - tSide)
           ..lineTo(X(th + tSide), nb + tSide)
           ..lineTo(X(nOuter), nb + tSide)
           ..close();

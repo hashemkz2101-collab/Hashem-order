@@ -612,6 +612,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
               onChanged: (v) => _changed(() => j.tahiTopCm = v)),
           NumField(label: 'تهی از کف جیگ', suffix: 'mm', value: j.tahiBottomGapMm, width: 130, step: 1,
               onChanged: (v) => _changed(() => j.tahiBottomGapMm = v)),
+          NumField(label: 'ابزارهای کنار تویی از کف جیگ', suffix: 'mm', value: j.sideBottomGapMm, width: 190, step: 1,
+              onChanged: (v) => _changed(() => j.sideBottomGapMm = v)),
+          NumField(label: 'طول خم پایین ابزارهای کنار تویی (۰ = تا انتها)', suffix: 'cm', value: j.sideBendCm, width: 250, step: 0.5,
+              onChanged: (v) => _changed(() => j.sideBendCm = v)),
         ]),
       ]),
       StageSection(
