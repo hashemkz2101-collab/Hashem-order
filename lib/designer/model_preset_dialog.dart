@@ -70,6 +70,11 @@ class _PresetDialogState extends State<_PresetDialog> {
                 selected: p.child,
                 onSelected: (v) => _set(() => p.child = v),
               ),
+              FilterChip(
+                label: const Text('رودک دارد'),
+                selected: p.hasRodok,
+                onSelected: (v) => _set(() => p.hasRodok = v),
+              ),
               NumField(label: 'ابزار کنار تویی', value: p.jigTahiSideCount.toDouble(), width: 110,
                   onChanged: (v) => _set(() => p.jigTahiSideCount = v.round().clamp(0, 12))),
               NumField(label: 'ابزار کنار زیح', value: p.jigEdgeCount.toDouble(), width: 110,

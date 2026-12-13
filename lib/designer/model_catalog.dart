@@ -138,11 +138,50 @@ class ModelPreset {
     this.pendolTriangleHeightCm = 13,
     this.pendolFloorCm = 5,
     this.pendolKodokCount = 4,
-  }) : sleeveSlots = sleeveSlots ?? defaultSleeveSlots();
+    this.hasRodok = false,
+    Map<String, String>? fixedCodes,
+  })  : sleeveSlots = sleeveSlots ?? defaultSleeveSlots(),
+        fixedCodes = fixedCodes ?? {};
 
   final String modelId;
   DesignCategory category;
   final List<PresetSlot> sleeveSlots;
+
+  /// آیا مدل رودک دارد (ابزار متغیر بین بنوک اول و بنوک دوم)
+  bool hasRodok;
+
+  /// کد ابزارهای ثابت مدل به‌ازای نام ابزار (زه، طناب، شیرگ، ...)
+  final Map<String, String> fixedCodes;
+
+  static const rodokLabel = 'رودک';
+
+  /// آیا این جایگاه در این مدل فعال است (رودک فقط وقتی مدل دارد)
+  bool slotActive(PresetSlot s) => s.label != rodokLabel || hasRodok;
+
+  /// نام‌های ابزار ثابت مدل به ترتیب آستین (هر نام یک‌بار)
+  List<String> get fixedNames {
+    final out = <String>[];
+    for (final s in sleeveSlots) {
+      if (s.fixed && !s.isCap && s.label.isNotEmpty && !out.contains(s.label)) out.add(s.label);
+    }
+    return out;
+  }
+
+  /// کد فعلی یک ابزار ثابت (پیش‌فرض: کد اولین جایگاه با آن نام)
+  String fixedCodeFor(String name) {
+    final c = fixedCodes[name];
+    if (c != null && c.isNotEmpty) return c;
+    return sleeveSlots.firstWhere((s) => s.fixed && s.label == name, orElse: () => PresetSlot()).code;
+  }
+
+  /// عنوان یک جایگاه متغیر برای ورود کد: بنوک اول / رودک / بنوک دوم
+  String variableTitle(int slotIndex) {
+    final s = sleeveSlots[slotIndex];
+    if (s.isCap) return 'کپ';
+    if (s.label.isNotEmpty) return s.label;
+    final k = variableIndexes.where((i) => !sleeveSlots[i].isCap && i <= slotIndex).length;
+    return 'بنوک ${const ['اول', 'دوم', 'سوم', 'چهارم'][(k - 1).clamp(0, 3)]}';
+  }
 
   /// تعداد ابزار کنار تویی (از اول آستین)
   int jigTahiSideCount;
@@ -160,18 +199,19 @@ class ModelPreset {
 
   double get damanFloorMm => child ? 30 : 50;
 
-  List<int> get variableIndexes => [for (var i = 0; i < sleeveSlots.length; i++) if (!sleeveSlots[i].fixed) i];
+  List<int> get variableIndexes =>
+      [for (var i = 0; i < sleeveSlots.length; i++) if (!sleeveSlots[i].fixed && slotActive(sleeveSlots[i])) i];
 
   /// ردیف‌های پیش‌فرض آستین برنامهٔ قبلی
   static List<PresetSlot> defaultSleeveSlots() => [
         PresetSlot(code: '0', fixed: true, gapMm: 20, label: 'زه'),
-        PresetSlot(code: '248'),
+        PresetSlot(code: '248', label: 'بنوک اول'),
         PresetSlot(code: '0', fixed: true, label: 'زه'),
         PresetSlot(code: '900', fixed: true, label: 'طناب'),
         PresetSlot(code: '211', fixed: true, label: 'شیرگ'),
-        PresetSlot(code: '248'),
+        PresetSlot(code: '', label: rodokLabel),
+        PresetSlot(code: '248', label: 'بنوک دوم'),
         PresetSlot(code: '211', fixed: true, label: 'شیرگ'),
-        PresetSlot(code: ''),
         PresetSlot(code: '24', kind: AssetKind.tappe, label: 'کپ'),
       ];
 
@@ -189,6 +229,8 @@ class ModelPreset {
         'pendolTriangleHeightCm': pendolTriangleHeightCm,
         'pendolFloorCm': pendolFloorCm,
         'pendolKodokCount': pendolKodokCount,
+        'hasRodok': hasRodok,
+        'fixedCodes': fixedCodes,
       };
 
   factory ModelPreset.fromJson(Map<String, dynamic> j) {
@@ -208,6 +250,8 @@ class ModelPreset {
       pendolTriangleHeightCm: dd(j['pendolTriangleHeightCm'], 13),
       pendolFloorCm: dd(j['pendolFloorCm'], 5),
       pendolKodokCount: clampI(j['pendolKodokCount'], 4, 20),
+      hasRodok: bb(j['hasRodok']),
+      fixedCodes: mm(j['fixedCodes']).map((k, v) => MapEntry(k, '$v')),
     );
   }
 
@@ -216,8 +260,12 @@ class ModelPreset {
     final rows = <DecorationRow>[];
     var v = 0;
     for (final s in sleeveSlots) {
+      if (!slotActive(s)) continue;
       var code = s.code;
-      if (!s.fixed) {
+      if (s.fixed) {
+        final f = fixedCodes[s.label];
+        if (f != null && f.isNotEmpty) code = f;
+      } else {
         final given = v < variableCodes.length ? variableCodes[v].trim() : '';
         v++;
         if (given.isNotEmpty) code = given;

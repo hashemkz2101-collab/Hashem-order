@@ -468,14 +468,53 @@ class _DesignerScreenState extends State<DesignerScreen> {
         ],
       ),
       if (p != null)
-        StageSection(title: 'ابزارهای متغیر مدل', children: [
-          const Text('با وارد کردن کدهای متغیر، آستین خودکار طراحی می‌شود.', style: TextStyle(color: Colors.black54)),
+        StageSection(title: 'ابزارهای ثابت مدل (کد هر ابزار)', children: [
+          const Text('این ابزارها در همهٔ سفارش‌های این مدل ثابت‌اند و در آستین با همین کدها قرار می‌گیرند.',
+              style: TextStyle(color: Colors.black54)),
           const SizedBox(height: 8),
-          for (var k = 0; k < p.variableIndexes.length; k++) _variableField(p, k),
-          const SizedBox(height: 8),
-          Text('ابزارهای ثابت: ${p.sleeveSlots.where((s) => s.fixed).map((s) => s.code).join('، ')}',
-              style: const TextStyle(color: Colors.brown)),
+          wrapFields([
+            for (final name in p.fixedNames)
+              TextValueField(
+                key: ValueKey('fixed-$name-${d.modelId}'),
+                label: name,
+                value: p.fixedCodeFor(name),
+                width: 130,
+                onChanged: (v) {
+                  p.fixedCodes[name] = v.trim();
+                  _store.savePreset(p);
+                  _changed(() {
+                    DesignerLogic.applyModel(d, p);
+                    DesignerLogic.takFromSleeve(d);
+                  });
+                },
+              ),
+          ]),
         ]),
+      if (p != null)
+        StageSection(
+          title: 'ابزارهای متغیر آستین',
+          actions: [
+            FilterChip(
+              label: const Text('رودک دارد'),
+              selected: p.hasRodok,
+              onSelected: (v) {
+                p.hasRodok = v;
+                _store.savePreset(p);
+                _changed(() {
+                  d.variableCodes = [];
+                  DesignerLogic.applyModel(d, p);
+                  DesignerLogic.takFromSleeve(d);
+                });
+              },
+            ),
+          ],
+          children: [
+            const Text('ترتیب آستین: بنوک اول، رودک (اگر مدل دارد)، بنوک دوم. با وارد کردن کدها آستین خودکار طراحی می‌شود.',
+                style: TextStyle(color: Colors.black54)),
+            const SizedBox(height: 8),
+            for (var k = 0; k < p.variableIndexes.length; k++) _variableField(p, k),
+          ],
+        ),
     ];
   }
 
@@ -487,7 +526,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(children: [
-        SizedBox(width: 150, child: Text('جایگاه ${faDigits(p.variableIndexes[k] + 1)}${slot.isCap ? ' (کپ)' : ''}')),
+        SizedBox(width: 150, child: Text(p.variableTitle(p.variableIndexes[k]))),
         TextValueField(
           key: ValueKey('var-$k-${d.modelId}'),
           label: slot.code.isEmpty ? 'کد' : 'کد (پیش‌فرض ${slot.code})',

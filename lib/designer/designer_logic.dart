@@ -52,7 +52,9 @@ class DesignerLogic {
     if (old.length == rows.length) {
       for (var i = 0; i < rows.length; i++) {
         rows[i].gapMm = old[i].gapMm;
-        if (rows[i].fixed && old[i].fixed && old[i].code.isNotEmpty) rows[i].code = old[i].code;
+        if (rows[i].fixed && old[i].fixed && old[i].code.isNotEmpty && !p.fixedCodes.containsKey(_labelOfFixed(p, i))) {
+          rows[i].code = old[i].code;
+        }
       }
     }
     d.sleeve.rows
@@ -87,6 +89,12 @@ class DesignerLogic {
         ..kodokCode = d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode;
     }
     jigFromSleeve(d, p);
+  }
+
+  /// نام ابزار ثابتِ ردیف i آستین (با درنظرگرفتن جایگاه‌های غیرفعال)
+  static String _labelOfFixed(ModelPreset p, int rowIndex) {
+    final active = p.sleeveSlots.where(p.slotActive).toList();
+    return rowIndex < active.length ? active[rowIndex].label : '';
   }
 
   static List<DecorationRow> _clones(Iterable<DecorationRow> rows) => rows.map((e) => e.clone()).toList();
