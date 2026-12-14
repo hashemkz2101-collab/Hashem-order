@@ -204,7 +204,7 @@ class DesignerLogic {
   /// مرحلهٔ ۸: تنظیمات رکب و دامن جلو به پشت بدن
   static void backFromFront(GarmentDesign d) {
     d.backTrim = d.frontTrim.clone();
-    d.backTrim.rekab.topOffsetMm = 0;
+    d.backTrim.rekab.topOffsetMm = d.frontTrim.rekab.topOffsetMm;
     syncKajkol(d);
   }
 

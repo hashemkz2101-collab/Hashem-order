@@ -35,6 +35,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
   late DesignStore _store;
   DesignSettings _settings = DesignSettings();
   ModelPreset? _preset;
+  DesignCategory? _pickCat;
+  final Map<String, DesignCategory> _modelCats = {};
   List<GarmentModel> _models = [];
   List<PrintType> _printTypes = [];
   bool _loading = true;
@@ -76,6 +78,11 @@ class _DesignerScreenState extends State<DesignerScreen> {
       _preset = await _store.preset(d.modelId, hint: '${g.categoryName} ${d.modelName}');
       if (fresh) DesignerLogic.applyModel(d, _preset!);
     }
+    for (final m in _models) {
+      _modelCats[m.id] = (await _store.preset(m.id, hint: m.name)).category;
+    }
+    if (_preset != null && d.modelId.isNotEmpty) _modelCats[d.modelId] = _preset!.category;
+    _pickCat ??= _preset?.category;
     await _preload();
     if (mounted) setState(() => _loading = false);
   }
@@ -435,16 +442,29 @@ class _DesignerScreenState extends State<DesignerScreen> {
             ),
         ],
         children: [
-          DropdownButtonFormField<String>(
-            value: current?.id,
+          DropdownButtonFormField<DesignCategory>(
+            key: ValueKey('cat-${_pickCat?.key}'),
+            value: _pickCat,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: 'مدل'),
+            decoration: const InputDecoration(labelText: 'دسته مدل'),
+            items: [for (final c in DesignCategory.values) DropdownMenuItem(value: c, child: Text(c.label))],
+            onChanged: (c) => setState(() => _pickCat = c),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            key: ValueKey('model-${_pickCat?.key}-${current?.id}'),
+            value: current != null && _modelCats[current.id] == _pickCat ? current.id : null,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: _pickCat == null ? 'ابتدا دسته را انتخاب کنید' : 'مدل'),
             items: [
-              for (final m in _models) DropdownMenuItem(value: m.id, child: Text('${faDigits(m.code)} — ${m.name}')),
+              for (final m in _models)
+                if (_pickCat != null && _modelCats[m.id] == _pickCat)
+                  DropdownMenuItem(value: m.id, child: Text('${faDigits(m.code)} — ${m.name}')),
             ],
             onChanged: (id) async {
               final m = _models.firstWhere((e) => e.id == id);
               final preset = await _store.preset(m.id, hint: m.name);
+              _modelCats[m.id] = preset.category;
               _changed(() {
                 d.modelId = m.id;
                 d.modelCode = m.code;
@@ -556,7 +576,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
     if (res == null) return;
     await _store.savePreset(res);
     final sameInputs = p.variableRefs.join(',') == res.variableRefs.join(',');
+    _modelCats[m.id] = res.category;
     _changed(() {
+      _pickCat = res.category;
       _preset = res;
       if (!sameInputs) d.variableCodes = [];
       DesignerLogic.applyModel(d, res);
@@ -697,6 +719,12 @@ class _DesignerScreenState extends State<DesignerScreen> {
 
   // ------------------------------------------------------------------ ۷. رکب و دامن
 
+  /// جابه‌جایی عمودی رکب جلو و پشت قفل است
+  void _setRekabTop(double v) {
+    d.frontTrim.rekab.topOffsetMm = v;
+    d.backTrim.rekab.topOffsetMm = v;
+  }
+
   List<Widget> _trimEditor(BodyTrim t, {required bool front}) {
     final rk = t.rekab;
     return [
@@ -716,10 +744,12 @@ class _DesignerScreenState extends State<DesignerScreen> {
             selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         const SizedBox(height: 8),
         wrapFields([
-          NumField(label: 'فاصله کل رکب', suffix: 'mm', value: rk.innerOffsetMm, allowNegative: true, step: 1, width: 110,
+          NumField(label: 'فاصله افقی رکب', suffix: 'mm', value: rk.innerOffsetMm, allowNegative: true, step: 1, width: 110,
+              sliderMin: -50, sliderMax: 150,
               onChanged: (v) => _changed(() => rk.innerOffsetMm = v)),
-          NumField(label: 'بالا/پایین نوار', suffix: 'mm', value: rk.topOffsetMm, allowNegative: true, step: 5, width: 110,
-              onChanged: (v) => _changed(() => rk.topOffsetMm = v)),
+          NumField(label: 'شروع نقش (بالا/پایین)', suffix: 'mm', value: rk.topOffsetMm, allowNegative: true, step: 5, width: 110,
+              sliderMin: -300, sliderMax: 300,
+              onChanged: (v) => _changed(() => _setRekabTop(v))),
           NumField(label: 'فاصله از کپ', suffix: 'mm', value: rk.capGapMm, allowNegative: true, step: 1, width: 110,
               onChanged: (v) => _changed(() => rk.capGapMm = v)),
           TextValueField(key: ValueKey('rkcap-$front'), label: 'کپ رکب', value: rk.capCode, width: 100,
@@ -727,7 +757,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
           NumField(label: 'فاصله بین کپ‌ها', suffix: 'mm', value: rk.capRepeatGapMm, allowNegative: true, width: 120,
               onChanged: (v) => _changed(() => rk.capRepeatGapMm = v)),
         ]),
-        const Text('روی بوم نوار رکب را با کشیدن عمودی بالا و پایین ببرید.',
+        const Text('جابه‌جایی عمودی رکب جلو و پشت با هم قفل است. روی بوم نوار رکب را با کشیدن عمودی بالا و پایین ببرید.',
             style: TextStyle(color: Colors.black54, fontSize: 12)),
       ]),
     ];
@@ -1000,12 +1030,12 @@ class _DesignerScreenState extends State<DesignerScreen> {
         l = e.front(d, withTrim: false, withPendol: false);
       case DesignStage.trim:
         l = e.front(d, withPendol: false);
-        drag = (o) => _changed(() => d.frontTrim.rekab.topOffsetMm += o.dy * 10);
+        drag = (o) => _changed(() => _setRekabTop(d.frontTrim.rekab.topOffsetMm + o.dy * 10));
       case DesignStage.pendol:
         l = e.front(d);
       case DesignStage.back:
         l = e.back(d);
-        drag = (o) => _changed(() => d.backTrim.rekab.topOffsetMm += o.dy * 10);
+        drag = (o) => _changed(() => _setRekabTop(d.backTrim.rekab.topOffsetMm + o.dy * 10));
       case DesignStage.tak:
         l = e.stackSection(d.tak, 'تک');
       default:

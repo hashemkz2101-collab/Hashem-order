@@ -150,37 +150,42 @@ class _NumFieldState extends State<NumField> {
     }
     final step = widget.step;
     final lo = widget.sliderMin, hi = widget.sliderMax;
-    final slider = lo != null && hi != null && hi > lo
-        ? SizedBox(
-            width: 150,
-            child: Slider(
-              min: lo,
-              max: hi,
-              divisions: ((hi - lo) / (step ?? 1)).round().clamp(1, 1000),
-              value: widget.value.clamp(lo, hi).toDouble(),
-              onChanged: widget.enabled
-                  ? (v) {
-                      _c.text = fmtNum(v);
-                      widget.onChanged(v);
-                    }
-                  : null,
-            ),
-          )
-        : null;
-    if (step == null) return slider == null ? field : Row(mainAxisSize: MainAxisSize.min, children: [field, slider]);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      field,
-      if (slider != null) slider,
-      IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'کم کردن',
-          onPressed: widget.enabled ? () => _bump(-step) : null,
-          icon: const Icon(Icons.remove, size: 18)),
-      IconButton(
-          visualDensity: VisualDensity.compact,
-          tooltip: 'زیاد کردن',
-          onPressed: widget.enabled ? () => _bump(step) : null,
-          icon: const Icon(Icons.add, size: 18)),
+    Widget withButtons = field;
+    if (step != null) {
+      withButtons = Row(mainAxisSize: MainAxisSize.min, children: [
+        field,
+        IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'کم کردن',
+            onPressed: widget.enabled ? () => _bump(-step) : null,
+            icon: const Icon(Icons.remove, size: 18)),
+        IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: 'زیاد کردن',
+            onPressed: widget.enabled ? () => _bump(step) : null,
+            icon: const Icon(Icons.add, size: 18)),
+      ]);
+    }
+    if (lo == null || hi == null || hi <= lo) return withButtons;
+    // نوار کشویی زیر فیلد می‌آید تا در صفحه‌های کوچک (۱۳۶۶×۷۶۸) کادر ورودی پنهان نشود
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      withButtons,
+      SizedBox(
+        width: widget.width + (step != null ? 80 : 0),
+        height: 28,
+        child: Slider(
+          min: lo,
+          max: hi,
+          divisions: ((hi - lo) / (step ?? 1)).round().clamp(1, 1000),
+          value: widget.value.clamp(lo, hi).toDouble(),
+          onChanged: widget.enabled
+              ? (v) {
+                  _c.text = fmtNum(v);
+                  widget.onChanged(v);
+                }
+              : null,
+        ),
+      ),
     ]);
   }
 }
@@ -373,8 +378,6 @@ class RowsEditor extends StatelessWidget {
             width: 110,
             step: 1,
             scrub: true,
-            sliderMin: -20,
-            sliderMax: 60,
             onChanged: (v) {
               r.gapMm = v;
               onChanged();
@@ -518,7 +521,6 @@ class JanTakEditor extends StatelessWidget {
             onChanged: (v) => set(() => c.verticalGapMm = v)),
         NumField(
             label: 'فاصله از کپ', suffix: 'mm', value: c.initialGapMm, allowNegative: true, step: 1,
-            sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.initialGapMm = v)),
         NumField(
             label: 'جابه‌جایی افقی', suffix: 'mm', value: c.offsetXMm, allowNegative: true, step: 5,
@@ -543,7 +545,7 @@ class VolEditor extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NumField(
-          label: 'فاصله ول‌ها از کپ', suffix: 'mm', value: c.capGapMm, allowNegative: true, step: 1, width: 130,
+          label: 'فاصله ول‌ها از کپ', suffix: 'mm', value: c.capGapMm, allowNegative: true, step: 1, width: 130, sliderMin: -20, sliderMax: 100,
           onChanged: (v) => set(() => c.capGapMm = v)),
       const SizedBox(height: 8),
       for (var i = 0; i < c.rows.length; i++)
@@ -567,11 +569,11 @@ class VolEditor extends StatelessWidget {
                 if (i > 0)
                   NumField(
                       key: ValueKey('vs-${c.rows[i].id}'),
-                      label: 'فاصله افقی', suffix: 'mm', value: c.rows[i].sideGapMm, allowNegative: true, step: 1,
+                      label: 'فاصله افقی', suffix: 'mm', value: c.rows[i].sideGapMm, allowNegative: true, step: 1, sliderMin: -20, sliderMax: 100,
                       onChanged: (v) => set(() => c.rows[i].sideGapMm = v)),
                 NumField(
                     key: ValueKey('vf-${c.rows[i].id}'),
-                    label: 'جابه‌جایی عمودی', suffix: 'mm', value: c.rows[i].floorOffsetMm, allowNegative: true, step: 1,
+                    label: 'جابه‌جایی عمودی', suffix: 'mm', value: c.rows[i].floorOffsetMm, allowNegative: true, step: 1, sliderMin: -50, sliderMax: 100,
                     onChanged: (v) => set(() => c.rows[i].floorOffsetMm = v)),
                 NumField(
                     key: ValueKey('vr-${c.rows[i].id}'),
