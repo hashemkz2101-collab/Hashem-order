@@ -524,19 +524,15 @@ class LayoutEngine {
       r.bottomRight,
       r.bottomLeft,
     ];
-    // کودوک: ابزار بعد از بنوک دوم (و ابزارهای داخل‌تر) دور کودوک می‌پیچند؛ ابزارهای بیرونی‌تر مثل قبل
+    // کودوک: ابزار بیرونی (ابزار آخر آستین) قاب مربع کودوک و ردیف بیرونی جیگ است؛ ابزارهای داخل‌تر
+    // دور کودوک (بالا و کنار داخلی) می‌پیچند. لایه‌های داخل کودوک: ابزارهای بعد از بنوک دوم.
     final enabledEdge = [for (final r in j.edgeRows) if (r.enabled) r];
-    var kodokOn = j.kodokEnabled && (j.kodokLower || j.kodokUpper);
-    var b2Index = enabledEdge.indexWhere((r) => !r.fixed && !r.isCap);
-    if (kodokOn && b2Index < 0) {
-      out.warnings.add('برای کودوک، بنوک دوم (ابزار متغیر) در ابزارهای کنار زیح لازم است.');
-      kodokOn = false;
-    }
-    final xIdx = b2Index <= 0 ? 0 : b2Index - 1; // ابزار بعد از بنوک دوم در آستین
+    final kodokOn = j.kodokEnabled && (j.kodokLower || j.kodokUpper) && enabledEdge.isNotEmpty;
     final double te;
     var tOuter = 0.0;
     if (kodokOn) {
-      tOuter = ringPolygon(out, enabledEdge.sublist(0, xIdx), outline, openEdges: {1, 2, 3});
+      tOuter = ringPolygon(out, enabledEdge.sublist(0, 1), outline,
+          openEdges: {1, 2, 3, if (j.kodokLower) 6});
       te = rowsThickness(enabledEdge);
     } else {
       te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
@@ -578,8 +574,8 @@ class LayoutEngine {
       final xi = side > 0 ? r.right - te : r.left + te;
       final x0 = X(th + tSide);
       // کل فضای وسط (دل زیح): از لبهٔ داخلی ابزارهای کنار زیح و کنار تویی/یقه، شامل بخش بالا کنار یقه
-      final top0 = r.top + (kodokOn && j.kodokUpper ? tOuter : te);
-      final botEdge = r.bottom - (kodokOn && j.kodokLower ? tOuter : te); // لبهٔ داخلی ابزارهای کنار زیح: تپه‌ها هرگز از آن عبور نمی‌کنند
+      final top0 = r.top + te;
+      final botEdge = r.bottom - (kodokOn && j.kodokLower ? 0.0 : te); // لبهٔ داخلی ابزارهای کنار زیح: تپه‌ها هرگز از آن عبور نمی‌کنند
       final bot0 = math.min(sideBottom - tSide, botEdge);
       // اگر خم کوتاه‌تر از ابزارهای کنار زیح باشد، فضای کنار انتهای خم تا حلقهٔ بیرونی هم جزو دل زیح است
       final xb = X(bendEnd);
@@ -596,7 +592,7 @@ class LayoutEngine {
       // کودوک: مسیر ابزارهای داخلی دور مربع‌ها می‌چرخد؛ پیش از ماسک ساخته می‌شود
       final kodokRects = <Rect>[];
       if (kodokOn) {
-        kodokRects.addAll(_kodok(out, d, enabledEdge, xIdx, b2Index, tOuter, side, cx, nOuter, r));
+        kodokRects.addAll(_kodok(out, d, enabledEdge, tOuter, side, cx, nOuter, r));
       }
       // تپه‌ها هرگز روی هیچ ابزاری (شکل واقعی نوارها و زمینهٔ سفید فاصله‌ها) نمی‌افتند
       var mask = poly;
@@ -626,18 +622,16 @@ class LayoutEngine {
     }
   }
 
-  /// کودوک‌های یک نیمهٔ زیح (راست: side=+1، چپ: side=-1). ابزارهای داخلی کنار زیح (از ابزار بعد از
-  /// بنوک دوم به بعد) به‌جای رفتن دور کل جیگ، از کنار راست پایین می‌آیند، دور مربع کودوک می‌چرخند
-  /// (چند خم) و کنار حلقهٔ بیرونی تمام می‌شوند. مربع به حلقهٔ بیرونی چسبیده است.
-  /// داخل مربع: لایه‌های «از بنوک دوم به بعد» از بیرون به مرکز (تا جایی که فضا باشد) و تپهٔ وسط کودوک
-  /// با اندازهٔ ثابت خودش. خروجی: مستطیل‌های کودوک (برای ماسک تپه‌های دل زیح).
-  List<Rect> _kodok(CanvasLayout out, GarmentDesign d, List<DecorationRow> edge, int xIdx, int b2Index,
-      double tOuter, double side, double cx, double nOuter, Rect r) {
+  /// کودوک‌های یک نیمهٔ زیح (راست: side=+1، چپ: side=-1).
+  /// مربع کودوک در گوشهٔ بیرونی جیگ می‌نشیند (پایین یا بالا) و به لبه‌ها چسبیده است.
+  /// لایه‌های مربع از بیرون به مرکز: ابزارهای بعد از بنوک دوم (اولین ابزار متغیر کنار زیح به بعد حساب
+  /// نمی‌شود)، و وسطش تپهٔ کودوک با اندازهٔ ثابت. ابزار بیرونی (E[0]) هم قاب کودوک است و هم ردیف
+  /// بیرونی جیگ. ابزارهای داخل‌تر از ردیف بیرونی با چند خم دور کودوک (بالا و کنار داخلی) می‌چرخند.
+  List<Rect> _kodok(CanvasLayout out, GarmentDesign d, List<DecorationRow> edge, double tOuter, double side,
+      double cx, double nOuter, Rect r) {
     final j = d.jig;
-    final inner = [for (var i = 0; i < edge.length; i++) if (i >= xIdx) i == xIdx ? (edge[i].clone()..gapMm = 0) : edge[i]];
-    final tIn = rowsThickness(inner);
-    // لایه‌های داخل کودوک: از بنوک دوم به بعد در ترتیب آستین (بنوک دوم بیرونی‌ترین)
-    final layers = [for (var i = b2Index; i >= 0; i--) edge[i]];
+    final b2 = edge.indexWhere((e) => !e.fixed && !e.isCap);
+    final layers = edge.sublist(0, b2 < 0 ? edge.length : b2);
     final hs = [for (final l in layers) rowHeight(l)];
     final code = j.kodokCode.trim().isNotEmpty ? j.kodokCode : d.tappe.code;
     final pm = code.trim().isEmpty ? null : _m(kindOfCode(code), code, 3);
@@ -649,51 +643,58 @@ class LayoutEngine {
     }
 
     double mx(double x) => side > 0 ? x : 2 * cx - x; // آینه برای نیمهٔ چپ
-    final xe = r.right - tOuter;
-    final yt = r.top + tOuter;
-    final yb = r.bottom - tOuter;
-    final rects = <Rect>[];
-    final pts = <Offset>[];
+    final xe = r.right - tOuter; // لبهٔ داخلی ردیف بیرونی
+    final yg = r.top + tOuter;
     final su = sizeOf(true), sl = sizeOf(false);
-    if (j.kodokUpper && su > 0.2) {
-      final top = yt + tIn;
-      final k = Rect.fromLTRB(xe - su, top, xe, top + su);
-      rects.add(k);
-      pts.addAll([Offset(xe, k.top), Offset(k.left, k.top), Offset(k.left, k.bottom), Offset(xe, k.bottom)]);
+    final startX = cx + nOuter;
+    final upper = j.kodokUpper && su > 0.2 && r.right - su > startX + 0.5;
+    final lower = j.kodokLower && sl > 0.2;
+    final kUp = Rect.fromLTRB(r.right - su, r.top, r.right, r.top + su);
+    final kLow = Rect.fromLTRB(r.right - sl, r.bottom - sl, r.right, r.bottom);
+
+    // مسیر ابزارهای داخل‌تر (رشد نوار به راست حرکت)
+    final pts = <Offset>[Offset(startX, yg)];
+    if (upper) {
+      pts.addAll([Offset(kUp.left, yg), Offset(kUp.left, kUp.bottom), Offset(xe, kUp.bottom)]);
     } else {
-      pts.addAll([Offset(cx + nOuter, yt), Offset(xe, yt)]);
+      pts.add(Offset(xe, yg));
     }
-    if (j.kodokLower && sl > 0.2) {
-      final bottom = yb - tIn;
-      final k = Rect.fromLTRB(xe - sl, bottom - sl, xe, bottom);
-      rects.add(k);
-      pts.addAll([Offset(xe, k.top), Offset(k.left, k.top), Offset(k.left, k.bottom), Offset(xe, k.bottom)]);
+    if (lower) {
+      pts.addAll([Offset(xe, kLow.top), Offset(kLow.left, kLow.top), Offset(kLow.left, r.bottom)]);
     } else {
-      pts.addAll([Offset(xe, yb), Offset(cx, yb)]);
+      pts.addAll([Offset(xe, r.bottom - tOuter), Offset(cx, r.bottom - tOuter)]);
     }
-    // مسیر اصلی: رشد نوار به راست حرکت؛ ringPolyline رشد به چپ می‌خواهد
-    var path = [for (final p in pts) Offset(mx(p.dx), p.dy)];
-    if (side > 0) path = path.reversed.toList();
-    ringPolyline(out, inner, path);
+    final clean = <Offset>[];
+    for (final p in pts) {
+      if (clean.isEmpty || (p - clean.last).distance > 1e-6) clean.add(p);
+    }
+    final wrap = edge.sublist(1);
+    if (wrap.isNotEmpty && clean.length > 1) {
+      var path = [for (final p in clean) Offset(mx(p.dx), p.dy)];
+      if (side > 0) path = path.reversed.toList();
+      ringPolyline(out, wrap, path);
+    }
 
     final result = <Rect>[];
-    for (final k0 in rects) {
+    for (final k0 in [if (upper) kUp, if (lower) kLow]) {
       final k = side > 0 ? k0 : Rect.fromLTRB(mx(k0.right), k0.top, mx(k0.left), k0.bottom);
       result.add(k);
-      // لایه‌های داخل مربع
+      // لایه‌های داخل مربع: از بیرون به مرکز، تا جایی که فضا باشد
       final rows = <DecorationRow>[];
       var used = 0.0;
       for (var i = 0; i < layers.length; i++) {
         if (2 * (used + hs[i]) > k.width - 0.2) break;
         used += hs[i];
-        rows.add(layers[i].clone()..gapMm = 0);
+        rows.add(layers[i].clone()..gapMm = i == 0 ? 0 : layers[i].gapMm);
+        // gap بین لایه‌ها هم جزو ضخامت است
+        used += layers[i].gapMm / 10 * (i == 0 ? 0 : 1);
       }
       if (rows.isNotEmpty) {
         ringPolygon(out, rows, [k.topLeft, k.topRight, k.bottomRight, k.bottomLeft]);
       }
       final inside = k.deflate(used);
       if (pm == null || inside.width <= 0.05 || inside.height <= 0.05) continue;
-      // تپهٔ وسط با اندازهٔ ثابت خودش، وسط‌چین و بریده‌شده با فضای داخلی (تغییر اندازهٔ کودوک آن را تغییر نمی‌دهد)
+      // تپهٔ وسط با اندازهٔ ثابت خودش (تغییر اندازهٔ کودوک آن را تغییر نمی‌دهد)
       out.sprites.add(Sprite(
         kind: kindOfCode(code),
         code: code,
