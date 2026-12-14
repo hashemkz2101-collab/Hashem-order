@@ -16,6 +16,69 @@ class DesignerLogic {
     final oldAuto = capCodeFor(oldTappeCode);
     final fresh = capCodeFor(d.tappe.code);
     bool follows(String c) => c.isEmpty || c == oldAuto || c == oldTappeCode || c == '24';
+    for (final rows in allRowLists(d)) {
+      for (final r in rows) {
+        if (r.isCap && follows(r.code)) r.code = fresh;
+      }
+    }
+    for (final t in [d.frontTrim, d.backTrim]) {
+      if (follows(t.rekab.capCode)) t.rekab.capCode = fresh;
+    }
+  }
+
+  static bool _isTanab(DecorationRow r) =>
+      !r.kajkol && r.kind == AssetKind.tools && catalog.kindOf(r.code) == FixedToolKind.tanab;
+
+  static void _syncKajkolList(List<DecorationRow> rows, String code, {bool before = false}) {
+    rows.removeWhere((r) => r.kajkol);
+    if (code.isEmpty) return;
+    for (var i = rows.length - 1; i >= 0; i--) {
+      if (!_isTanab(rows[i])) continue;
+      rows.insert(before ? i : i + 1, DecorationRow(code: code, gapMm: 0, fixed: true, kajkol: true));
+    }
+  }
+
+  static List<List<DecorationRow>> _frontLists(GarmentDesign d) => [
+        d.sleeve.rows,
+        d.pants.rows,
+        d.tak.rows,
+        d.jig.tahiSideRows,
+        d.frontTrim.daman,
+        d.frontTrim.rekab.rows,
+        d.backTrim.daman,
+        d.backTrim.rekab.rows,
+        d.pendol.rows,
+        d.backCollarRows,
+      ];
+
+  /// همهٔ فهرست‌های ردیف ابزار طرح
+  static List<List<DecorationRow>> allRowLists(GarmentDesign d) => [..._frontLists(d), d.jig.edgeRows];
+
+  /// ردیفی با این شناسه (در هر بخش)؛ اگر نبود null
+  static DecorationRow? rowById(GarmentDesign d, String id) {
+    for (final l in allRowLists(d)) {
+      for (final r in l) {
+        if (r.id == id) return r;
+      }
+    }
+    return null;
+  }
+
+  /// حذف ردیف با شناسه؛ true اگر حذف شد
+  static bool removeRowById(GarmentDesign d, String id) {
+    for (final l in allRowLists(d)) {
+      final i = l.indexWhere((r) => r.id == id);
+      if (i >= 0) {
+        l.removeAt(i);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// کجکول را در همهٔ بخش‌ها پشت هر طناب می‌گذارد (یا اگر خاموش است برمی‌دارد)
+  static void syncKajkol(GarmentDesign d) {
+    final code = d.kajkol ? d.kajkolCode.trim() : '';
     for (final rows in _frontLists(d)) {
       _syncKajkolList(rows, code);
     }
