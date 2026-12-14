@@ -240,6 +240,11 @@ class LayoutPainter extends CustomPainter {
       // یک پیکسل حاشیه کنار می‌رود تا آخرین ردیف پیکسل تصویر کشیده/تکرار نشود
       final inset = s.tag.startsWith('jigTappe') ? 1.0 : 0.0;
       final src = Rect.fromLTWH(inset, inset, img.width - 2 * inset, img.height - 2 * inset);
+      if (s.angle != 0) {
+        canvas.translate(s.rect.center.dx, s.rect.center.dy);
+        canvas.rotate(s.angle);
+        canvas.translate(-s.rect.center.dx, -s.rect.center.dy);
+      }
       canvas.drawImageRect(img, src, s.rect, paint);
     }
     canvas.restore();

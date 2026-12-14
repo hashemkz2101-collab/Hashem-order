@@ -63,7 +63,7 @@ class Band {
 
 /// یک تصویر منفرد (جان‌تک، ول، کودوک، ابزار وسط)
 class Sprite {
-  Sprite({required this.kind, required this.code, required this.rect, this.tag = '', this.clip});
+  Sprite({required this.kind, required this.code, required this.rect, this.tag = '', this.clip, this.angle = 0});
   final AssetKind kind;
   final String code;
   final Rect rect;
@@ -71,6 +71,9 @@ class Sprite {
 
   /// اگر مقدار داشته باشد، بخشی از تصویر که بیرون این کادر است مخفی (ماسک) می‌شود
   final Path? clip;
+
+  /// چرخش تصویر حول مرکز کادر (رادیان)
+  final double angle;
 }
 
 /// ناحیه‌ای که با تصویر پر می‌شود (تویی)
@@ -574,6 +577,11 @@ class LayoutEngine {
         ..lineTo(x0, nb + tSide)
         ..lineTo(X(nOuter), nb + tSide)
         ..close();
+      // کودوک‌ها (مربع گوشه) پیش از ماسک ساخته می‌شوند تا تپه‌های وسط روی آن‌ها نیفتد
+      if (j.kodokEnabled) {
+        if (j.kodokLower) _kodok(out, d, Offset(side > 0 ? xi : xi, botEdge), side, false, poly);
+        if (j.kodokUpper) _kodok(out, d, Offset(xi, top0), side, true, poly);
+      }
       // تپه‌ها هرگز روی هیچ ابزاری (شکل واقعی نوارها و زمینهٔ سفید فاصله‌ها) نمی‌افتند
       var mask = poly;
       for (final b in out.bands) {
@@ -597,6 +605,51 @@ class LayoutEngine {
         }
       }
     }
+  }
+
+  /// یک کودوک: مربعی به ضلع اندازه، چسبیده به گوشهٔ داخلی ابزار آخر کنار زیح ([corner])؛
+  /// لایه‌های بیرونی از ابزارهای کنار زیح (از ابزار داخلی‌تر به مرکز) تا جایی که فضا باشد،
+  /// و وسط آن تپهٔ کودوک (با امکان چرخش ۴۵ درجه).
+  void _kodok(CanvasLayout out, GarmentDesign d, Offset corner, double side, bool upper, Path poly) {
+    final j = d.jig;
+    final code = j.kodokCode.trim().isNotEmpty ? j.kodokCode : d.tappe.code;
+    final layers = [for (final r in j.edgeRows.reversed) if (r.enabled && r.code.trim().isNotEmpty) r];
+    final hs = [for (final r in layers) rowHeight(r)];
+    var size = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
+    final pm = code.trim().isEmpty ? null : _m(kindOfCode(code), code, 3);
+    if (j.kodokAuto && pm != null) {
+      size = math.max(pm.widthCm, pm.heightCm) + 2 * hs.fold(0.0, (a, b) => a + b);
+    }
+    if (size <= 0.2) return;
+    // مربع: ضلع داخلی به سمت مرکز، ضلع بیرونی روی ابزار آخر
+    final x1 = corner.dx - side * size; // سمت مرکز
+    final y1 = upper ? corner.dy + size : corner.dy - size;
+    final sq = Rect.fromPoints(Offset(corner.dx, corner.dy), Offset(x1, y1));
+    final rows = <DecorationRow>[];
+    var used = 0.0;
+    for (var i = 0; i < layers.length; i++) {
+      if (2 * (used + hs[i]) > size - 0.2) break;
+      used += hs[i];
+      rows.add(layers[i].clone()..gapMm = 0);
+    }
+    if (rows.isNotEmpty) {
+      ringPolygon(out, rows, [sq.topLeft, sq.topRight, sq.bottomRight, sq.bottomLeft]);
+    }
+    final inner = sq.deflate(used);
+    if (code.trim().isEmpty || inner.width <= 0.05) return;
+    final kind = kindOfCode(code);
+    final side2 = math.max(inner.width, inner.height);
+    final rot = j.kodokRotated45;
+    // با چرخش ۴۵ درجه قطر مربع داخلی پر می‌شود
+    final edge = rot ? side2 * math.sqrt2 : side2;
+    out.sprites.add(Sprite(
+      kind: kind,
+      code: code,
+      rect: Rect.fromCenter(center: inner.center, width: edge, height: edge),
+      tag: 'jigKodok',
+      clip: Path()..addRect(inner),
+      angle: rot ? math.pi / 4 : 0,
+    ));
   }
 
   /// شکل واقعی یک نوار (ذوزنقهٔ گوشه‌دار + زمینهٔ سفید فاصله) در مختصات بوم
@@ -742,6 +795,8 @@ class LayoutEngine {
     r.add((AssetKind.tappe, d.jig.centerCode));
     r.add((AssetKind.tools, d.jig.tappe2Code));
     r.add((AssetKind.tappe, d.jig.tappe2Code));
+    r.add((AssetKind.tools, d.jig.kodokCode));
+    r.add((AssetKind.tappe, d.jig.kodokCode));
     for (final t in [d.frontTrim, d.backTrim]) {
       rows(t.daman);
       rows(t.rekab.rows);

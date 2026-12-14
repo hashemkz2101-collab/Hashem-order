@@ -789,6 +789,55 @@ class _DesignerScreenState extends State<DesignerScreen> {
 
   // ------------------------------------------------------------------ ۶. جیگ
 
+  /// کودوک پایین و بالای جیگ (مثل mahroch order)
+  Widget _kodokSection(JigConfig j) {
+    void adjust(double dMm) => _changed(() {
+          j.kodokAuto = false;
+          if (j.kodokLower) j.kodokLowerMm = (j.kodokLowerMm + dMm).clamp(1, 500).toDouble();
+          if (j.kodokUpper) j.kodokUpperMm = (j.kodokUpperMm + dMm).clamp(1, 500).toDouble();
+        });
+    return StageSection(
+      title: 'کودوک',
+      actions: [Switch(value: j.kodokEnabled, onChanged: (v) => _changed(() => j.kodokEnabled = v))],
+      children: [
+        if (!j.kodokEnabled)
+          const Text('برای ساخت کودوک گوشه‌های زیح، کودوک را روشن کنید.', style: TextStyle(color: Colors.black54))
+        else ...[
+          wrapFields([
+            FilterChip(
+                label: const Text('کودوک پایین'), selected: j.kodokLower, onSelected: (v) => _changed(() => j.kodokLower = v)),
+            NumField(label: 'اندازه کودوک پایین', value: j.kodokLowerMm, width: 150, enabled: j.kodokLower && !j.kodokAuto,
+                onChanged: (v) => _changed(() => j.kodokLowerMm = v)),
+            FilterChip(
+                label: const Text('کودوک بالا'), selected: j.kodokUpper, onSelected: (v) => _changed(() => j.kodokUpper = v)),
+            NumField(label: 'اندازه کودوک بالا', value: j.kodokUpperMm, width: 150, enabled: j.kodokUpper && !j.kodokAuto,
+                onChanged: (v) => _changed(() => j.kodokUpperMm = v)),
+            IconButton.outlined(tooltip: 'کوچک‌تر کردن قاب کودوک؛ یک میلی‌متر', onPressed: () => adjust(-1), icon: const Icon(Icons.remove)),
+            IconButton.outlined(tooltip: 'بزرگ‌تر کردن قاب کودوک؛ یک میلی‌متر', onPressed: () => adjust(1), icon: const Icon(Icons.add)),
+            FilterChip(
+                label: const Text('اندازه خودکار دور تپه'), selected: j.kodokAuto, onSelected: (v) => _changed(() => j.kodokAuto = v)),
+          ]),
+          const SizedBox(height: 8),
+          wrapFields([
+            TextValueField(key: const ValueKey('kodokCode'), label: 'کد تپه وسط کودوک', value: j.kodokCode, width: 160,
+                onChanged: (v) => _changed(() => j.kodokCode = v)),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('حالت عادی')),
+                ButtonSegment(value: true, label: Text('چرخش ۴۵ درجه')),
+              ],
+              selected: {j.kodokRotated45},
+              onSelectionChanged: (v) => _changed(() => j.kodokRotated45 = v.first),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          const Text('لایه‌های دور کودوک از ابزارهای کنار زیح ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک است.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
+        ],
+      ],
+    );
+  }
+
   List<Widget> _jigEditor() {
     final j = d.jig;
     return [
@@ -817,6 +866,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
               onChanged: (v) => _changed(() => j.sideBendCm = v)),
         ]),
       ]),
+      _kodokSection(j),
       StageSection(
         title: 'ابزارهای کنار تویی (از اول آستین)',
         actions: [

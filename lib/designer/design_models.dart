@@ -499,6 +499,14 @@ class JigConfig {
     this.tappe2GapMm = 0,
     this.tappe2OffsetYMm = 0,
     this.sideBendCm = 0,
+    this.kodokEnabled = false,
+    this.kodokLower = true,
+    this.kodokLowerMm = 50,
+    this.kodokUpper = false,
+    this.kodokUpperMm = 30,
+    this.kodokAuto = false,
+    this.kodokCode = '',
+    this.kodokRotated45 = false,
     List<DecorationRow>? tahiSideRows,
     List<DecorationRow>? edgeRows,
     this.note = '',
@@ -530,6 +538,21 @@ class JigConfig {
   /// طول خم پایین ابزارهای کنار تویی به سمت بیرون (سانتی‌متر)؛ ۰ = تا حلقهٔ بیرونی
   double sideBendCm;
 
+  /// کودوک: مربع‌های گوشهٔ دل زیح (پایین و بالا، دو طرف). لایه‌های اطراف از ابزارهای کنار زیح
+  /// ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک (کد تپه وسط کودوک) است.
+  bool kodokEnabled;
+  bool kodokLower;
+  double kodokLowerMm; // اندازهٔ بیرونی مربع
+  bool kodokUpper;
+  double kodokUpperMm;
+
+  /// اندازهٔ خودکار کودوک دور تپه (لایه‌ها + تپه)
+  bool kodokAuto;
+  String kodokCode;
+
+  /// چرخش ۴۵ درجهٔ تپهٔ وسط کودوک
+  bool kodokRotated45;
+
   /// ابزارهای کنار تویی (از اول آستین)
   final List<DecorationRow> tahiSideRows;
 
@@ -549,6 +572,14 @@ class JigConfig {
         'tappe2GapMm': tappe2GapMm,
         'tappe2OffsetYMm': tappe2OffsetYMm,
         'sideBendCm': sideBendCm,
+        'kodokEnabled': kodokEnabled,
+        'kodokLower': kodokLower,
+        'kodokLowerMm': kodokLowerMm,
+        'kodokUpper': kodokUpper,
+        'kodokUpperMm': kodokUpperMm,
+        'kodokAuto': kodokAuto,
+        'kodokCode': kodokCode,
+        'kodokRotated45': kodokRotated45,
         'tahiSideRows': tahiSideRows.map((e) => e.toJson()).toList(),
         'edgeRows': edgeRows.map((e) => e.toJson()).toList(),
         'note': note,
@@ -566,6 +597,14 @@ class JigConfig {
         tappe2GapMm: dd(j['tappe2GapMm']),
         tappe2OffsetYMm: dd(j['tappe2OffsetYMm']),
         sideBendCm: dd(j['sideBendCm']),
+        kodokEnabled: bb(j['kodokEnabled']),
+        kodokLower: bb(j['kodokLower'], true),
+        kodokLowerMm: dd(j['kodokLowerMm'], 50),
+        kodokUpper: bb(j['kodokUpper']),
+        kodokUpperMm: dd(j['kodokUpperMm'], 30),
+        kodokAuto: bb(j['kodokAuto']),
+        kodokCode: ss(j['kodokCode']),
+        kodokRotated45: bb(j['kodokRotated45']),
         tahiSideRows: DecorationRow.listFrom(j['tahiSideRows']),
         edgeRows: DecorationRow.listFrom(j['edgeRows']),
         note: ss(j['note']),
