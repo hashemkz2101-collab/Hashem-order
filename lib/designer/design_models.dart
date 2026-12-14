@@ -576,6 +576,8 @@ class SizesStage {
     this.jigLengthCm = 0,
     this.collarWidthCm = 0,
     this.collarLengthCm = 0,
+    this.backCollarWidthCm = 0,
+    this.backCollarLengthCm = 0,
     this.autoJig = true,
     this.autoCollar = true,
     this.printTypeId = '',
@@ -591,6 +593,10 @@ class SizesStage {
   double jigLengthCm;
   double collarWidthCm;
   double collarLengthCm;
+
+  /// یقهٔ پشت (۰ = مثل یقهٔ جلو / عمق پیش‌فرض)
+  double backCollarWidthCm;
+  double backCollarLengthCm;
   bool autoJig;
   bool autoCollar;
   String printTypeId;
@@ -610,6 +616,8 @@ class SizesStage {
         'jigLengthCm': jigLengthCm,
         'collarWidthCm': collarWidthCm,
         'collarLengthCm': collarLengthCm,
+        'backCollarWidthCm': backCollarWidthCm,
+        'backCollarLengthCm': backCollarLengthCm,
         'autoJig': autoJig,
         'autoCollar': autoCollar,
         'printTypeId': printTypeId,
@@ -626,6 +634,8 @@ class SizesStage {
         jigLengthCm: dd(j['jigLengthCm']),
         collarWidthCm: dd(j['collarWidthCm']),
         collarLengthCm: dd(j['collarLengthCm']),
+        backCollarWidthCm: dd(j['backCollarWidthCm']),
+        backCollarLengthCm: dd(j['backCollarLengthCm']),
         autoJig: bb(j['autoJig'], true),
         autoCollar: bb(j['autoCollar'], true),
         printTypeId: ss(j['printTypeId']),
@@ -722,6 +732,10 @@ class GarmentDesign {
   JanTakConfig backJanTak = JanTakConfig();
   VolConfig backVol = VolConfig();
   double backCollarDepthCm = 2;
+
+  /// عرض و عمق مؤثر یقهٔ پشت (از مرحلهٔ ۱؛ اگر وارد نشده باشد مقدار قدیمی)
+  double get backCollarWidthEff => sizes.backCollarWidthCm > 0 ? sizes.backCollarWidthCm : sizes.collarWidthCm;
+  double get backCollarDepthEff => sizes.backCollarLengthCm > 0 ? sizes.backCollarLengthCm : backCollarDepthCm;
 
   /// ابزارهای کنار یقهٔ پشت (معمولاً از ابزارهای کنار تویی جلو گرفته می‌شود)
   List<DecorationRow> backCollarRows = [];

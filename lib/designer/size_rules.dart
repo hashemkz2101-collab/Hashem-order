@@ -82,6 +82,9 @@ class SizeRules {
   /// فاصلهٔ بالای جیگ از لبهٔ بالای بدن
   static const double jigTopMarginCm = 1;
 
+  /// عمق پیش‌فرض یقهٔ پشت
+  static const double backCollarDepthDefaultCm = 5;
+
   /// رنج مناسب طول بدن؛ اگر در هیچ رنجی نبود نزدیک‌ترین
   static PartSizeRange rangeFor(List<PartSizeRange> ranges, double bodyLengthCm) {
     final list = ranges.isEmpty ? PartSizeRange.defaults() : ranges;
@@ -163,6 +166,8 @@ class SizeRules {
     if (s.autoCollar) {
       s.collarWidthCm = r.collarWidthCm;
       s.collarLengthCm = r.collarLengthCm;
+      s.backCollarWidthCm = r.collarWidthCm;
+      s.backCollarLengthCm = backCollarDepthDefaultCm;
     }
   }
 

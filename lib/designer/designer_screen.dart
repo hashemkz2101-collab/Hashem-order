@@ -212,6 +212,22 @@ class _DesignerScreenState extends State<DesignerScreen> {
   }
 
   Widget _navButtons() {
+    if (d.stage == DesignStage.sizes) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC107), foregroundColor: Colors.black, padding: const EdgeInsets.all(14)),
+          onPressed: () => _goto(DesignStage.values[1]),
+          icon: const Icon(Icons.check),
+          label: const Text('تأیید بخش و ادامه کار'),
+        ),
+        TextButton.icon(
+          style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
+          onPressed: () => _goto(DesignStage.values[1]),
+          icon: const Icon(Icons.close, size: 18),
+          label: const Text('عدم تأیید و ادامه کار'),
+        ),
+      ]);
+    }
     final i = d.stage.index;
     return Row(children: [
       if (i > 0)
@@ -275,78 +291,181 @@ class _DesignerScreenState extends State<DesignerScreen> {
 
   // ------------------------------------------------------------------ ۱. اندازه‌ها
 
+  Widget _sizeGroup(String title, Widget w1, Widget w2) => Expanded(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+          decoration: BoxDecoration(border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(10)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+            const SizedBox(height: 6),
+            Row(children: [Expanded(child: w1), const SizedBox(width: 4), Expanded(child: w2)]),
+          ]),
+        ),
+      );
+
+  /// ثبت تغییر در مشخصات سفارش همین لباس (فوری، برش، یادداشت) و محاسبهٔ دوبارهٔ قیمت
+  void _garmentChanged(void Function() f) {
+    final g = widget.garment;
+    f();
+    final m = _models.where((e) => e.id == g.modelId).firstOrNull;
+    final st = widget.state.settings;
+    if (m != null) g.unitPrice = g.urgent ? m.urgentPrice : m.normalPrice;
+    g.optionsPrice = (g.scarf ? st.scarfPrice : 0) + (g.jantak ? st.jantakPrice : 0) + (g.cutting ? st.cuttingPrice : 0);
+    _changed();
+    widget.state.db.saveDraft(widget.invoice).catchError((_) {});
+  }
+
   List<Widget> _sizesEditor() {
     final s = d.sizes;
+    final g = widget.garment;
     final range = s.hasBody ? SizeRules.rangeFor(_settings.ranges, s.bodyLengthCm) : null;
     void upd(void Function() f) => _changed(() {
           f();
           DesignerLogic.applySizes(d, _settings);
         });
     final errors = s.hasBody ? SizeRules.validate(s) : const <String>[];
+    const bold = TextStyle(fontWeight: FontWeight.bold);
     return [
-      StageSection(title: 'سایز پارچه', children: [
-        wrapFields([
-          NumField(label: 'عرض بدن', suffix: 'cm', value: s.bodyWidthCm, onChanged: (v) => upd(() => s.bodyWidthCm = v)),
-          NumField(label: 'طول بدن', suffix: 'cm', value: s.bodyLengthCm, onChanged: (v) => upd(() => s.bodyLengthCm = v)),
-          NumField(label: 'عرض جیب', suffix: 'cm', value: s.pocketWidthCm, onChanged: (v) => upd(() => s.pocketWidthCm = v)),
-          NumField(label: 'طول جیب', suffix: 'cm', value: s.pocketLengthCm, onChanged: (v) => upd(() => s.pocketLengthCm = v)),
-        ]),
-      ]),
-      StageSection(title: 'زیح (جیگ) و یقه — خودکار بر اساس اندازهٔ بدن', children: [
-        wrapFields([
-          FilterChip(label: const Text('زیح خودکار'), selected: s.autoJig, onSelected: (v) => upd(() => s.autoJig = v)),
-          NumField(label: 'عرض زیح', suffix: 'cm', value: s.jigWidthCm, enabled: !s.autoJig,
-              onChanged: (v) => upd(() => s.jigWidthCm = v)),
-          NumField(label: 'طول زیح', suffix: 'cm', value: s.jigLengthCm, enabled: !s.autoJig,
-              onChanged: (v) => upd(() => s.jigLengthCm = v)),
-        ]),
-        const SizedBox(height: 8),
-        wrapFields([
-          FilterChip(label: const Text('یقه خودکار'), selected: s.autoCollar, onSelected: (v) => upd(() => s.autoCollar = v)),
-          NumField(label: 'عرض یقه', suffix: 'cm', value: s.collarWidthCm, enabled: !s.autoCollar,
-              onChanged: (v) => upd(() {
-                    s.collarWidthCm = v;
-                    s.collarLengthCm = SizeRules.round1(SizeRules.collarDepthFor(v));
-                  })),
-          NumField(label: 'طول یقه', suffix: 'cm', value: s.collarLengthCm, enabled: !s.autoCollar,
-              onChanged: (v) => upd(() => s.collarLengthCm = v)),
-        ]),
-        if (range != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              'رنج طول ${faDigits(fmtNum(range.minBodyLengthCm))} تا ${faDigits(fmtNum(range.maxBodyLengthCm))}: '
-              'آستین ${faDigits(fmtNum(range.sleeveWidthCm))}×${faDigits(fmtNum(range.sleeveLengthCm))}، '
-              'شلوار ${faDigits(fmtNum(range.pantsWidthCm))}×${faDigits(fmtNum(range.pantsLengthCm))}، '
-              'تک ${faDigits(fmtNum(range.takWidthCm))}×${faDigits(fmtNum(range.takLengthCm))}',
-              style: const TextStyle(color: Colors.black54),
+      const Text('اندازه‌ها به سانتی‌متر', style: bold),
+      const SizedBox(height: 6),
+      Row(children: [
+        for (final f in [
+          ('عرض بدن', s.bodyWidthCm, (double v) => s.bodyWidthCm = v),
+          ('طول بدن', s.bodyLengthCm, (double v) => s.bodyLengthCm = v),
+          ('عرض پندول', s.pocketWidthCm, (double v) => s.pocketWidthCm = v),
+          ('طول پندول', s.pocketLengthCm, (double v) => s.pocketLengthCm = v),
+        ])
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: NumField(key: ValueKey('sz-${f.$1}'), label: f.$1, value: f.$2, width: 100, onChanged: (v) => upd(() => f.$3(v))),
             ),
           ),
       ]),
-      StageSection(title: 'نوع چاپ', children: [
-        DropdownButtonFormField<String>(
-          value: _printTypes.any((p) => p.id == s.printTypeId) ? s.printTypeId : null,
-          decoration: const InputDecoration(labelText: 'نوع چاپ'),
-          items: [
-            for (final p in _printTypes)
-              DropdownMenuItem(value: p.id, child: Text('${p.name} (${money(p.extraPrice)})')),
-          ],
-          onChanged: (id) => _changed(() {
-            final p = _printTypes.firstWhere((e) => e.id == id);
-            s.printTypeId = p.id;
-            s.printTypeName = p.name;
-            s.computerPrint = _settings.isComputer(p.id, p.name);
-          }),
+      const SizedBox(height: 14),
+      const Text('اندازه‌های پیشنهادی جیگ و یقه — قابل تغییر', style: bold),
+      const SizedBox(height: 6),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _sizeGroup(
+          'جیگ',
+          NumField(key: const ValueKey('jw'), label: 'عرض', value: s.jigWidthCm, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoJig = false;
+                    s.jigWidthCm = v;
+                  })),
+          NumField(key: const ValueKey('jl'), label: 'طول', value: s.jigLengthCm, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoJig = false;
+                    s.jigLengthCm = v;
+                  })),
         ),
-        const SizedBox(height: 6),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('طراحی کامل (چاپ کامپیوتری)'),
-          subtitle: const Text('در چاپ دستی فقط آستین طراحی می‌شود و بقیهٔ بخش‌ها توضیحات دارند.'),
-          value: s.computerPrint,
-          onChanged: (v) => _changed(() => s.computerPrint = v),
+        _sizeGroup(
+          'یقه جلو',
+          NumField(key: const ValueKey('cw'), label: 'عرض', value: s.collarWidthCm, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoCollar = false;
+                    s.collarWidthCm = v;
+                    s.collarLengthCm = SizeRules.round1(SizeRules.collarDepthFor(v));
+                  })),
+          NumField(key: const ValueKey('cl'), label: 'طول', value: s.collarLengthCm, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoCollar = false;
+                    s.collarLengthCm = v;
+                  })),
+        ),
+        _sizeGroup(
+          'یقه پشت',
+          NumField(key: const ValueKey('bcw'), label: 'عرض', value: d.backCollarWidthEff, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoCollar = false;
+                    s.backCollarWidthCm = v;
+                  })),
+          NumField(key: const ValueKey('bcl'), label: 'طول', value: d.backCollarDepthEff, width: 80,
+              onChanged: (v) => upd(() {
+                    s.autoCollar = false;
+                    s.backCollarLengthCm = v;
+                  })),
         ),
       ]),
+      if (!s.autoJig || !s.autoCollar)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => upd(() {
+              s.autoJig = true;
+              s.autoCollar = true;
+            }),
+            icon: const Icon(Icons.auto_fix_high, size: 16),
+            label: const Text('بازگشت به اندازه‌های پیشنهادی'),
+          ),
+        ),
+      if (s.hasBody)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'ارتفاع لباس: ${faDigits(fmtNum(s.bodyLengthCm))} · کسر خودکار: ${faDigits(fmtNum(SizeRules.jigTopMarginCm))} · '
+            'ارتفاع طراحی: ${faDigits(fmtNum(s.bodyLengthCm - SizeRules.jigTopMarginCm))}',
+            style: bold,
+          ),
+        ),
+      if (range != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            'رنج طول ${faDigits(fmtNum(range.minBodyLengthCm))} تا ${faDigits(fmtNum(range.maxBodyLengthCm))}: '
+            'آستین ${faDigits(fmtNum(range.sleeveWidthCm))}×${faDigits(fmtNum(range.sleeveLengthCm))}، '
+            'شلوار ${faDigits(fmtNum(range.pantsWidthCm))}×${faDigits(fmtNum(range.pantsLengthCm))}، '
+            'تک ${faDigits(fmtNum(range.takWidthCm))}×${faDigits(fmtNum(range.takLengthCm))}',
+            style: const TextStyle(color: Colors.black54, fontSize: 12),
+          ),
+        ),
+      const Divider(height: 28),
+      const Text('مشخصات سفارش این لباس', style: bold),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        value: _printTypes.any((p) => p.id == s.printTypeId) ? s.printTypeId : null,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'نوع چاپ'),
+        items: [
+          for (final p in _printTypes) DropdownMenuItem(value: p.id, child: Text(p.name)),
+        ],
+        onChanged: (id) {
+          final p = _printTypes.firstWhere((e) => e.id == id);
+          s.printTypeId = p.id;
+          s.printTypeName = p.name;
+          s.computerPrint = _settings.isComputer(p.id, p.name);
+          _garmentChanged(() {
+            g.printTypeId = p.id;
+            g.printTypeName = p.name;
+            g.printExtra = p.extraPrice;
+          });
+        },
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.trailing,
+        title: const Text('سفارش فوری'),
+        value: g.urgent,
+        onChanged: (v) => _garmentChanged(() => g.urgent = v ?? false),
+      ),
+      CheckboxListTile(
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.trailing,
+        title: const Text('برش لباس'),
+        value: g.cutting,
+        onChanged: (v) => _garmentChanged(() => g.cutting = v ?? false),
+      ),
+      TextValueField(
+        key: const ValueKey('g-note'),
+        label: 'یادداشت لباس',
+        value: g.note,
+        ltr: false,
+        maxLines: 2,
+        onChanged: (v) => _garmentChanged(() => g.note = v),
+      ),
+      const SizedBox(height: 8),
+      Text('مبلغ این لباس: ${money(g.total)}', style: bold),
       for (final e in errors) Text('• $e', style: const TextStyle(color: Colors.red)),
     ];
   }
@@ -679,13 +798,13 @@ class _DesignerScreenState extends State<DesignerScreen> {
           TextValueField(key: const ValueKey('jc'), label: 'تپه اصلی (ابزار وسط زیح)', value: j.centerCode, width: 190,
               onChanged: (v) => _changed(() => j.centerCode = v)),
           NumField(label: 'فاصلهٔ عمودی تپه‌ها (همهٔ ردیف‌ها)', suffix: 'mm', value: j.tappe1GapMm, width: 190, step: 1,
+              sliderMin: 0, sliderMax: 50,
               onChanged: (v) => _changed(() => j.tappe1GapMm = v)),
           TextValueField(key: const ValueKey('jc2'), label: 'تپهٔ دوم (متحرک)', value: j.tappe2Code, width: 150,
               onChanged: (v) => _changed(() => j.tappe2Code = v)),
           NumField(label: 'فاصلهٔ افقی ردیف‌ها', suffix: 'mm', value: j.tappe2OffsetXMm, width: 150, step: 1,
+              sliderMin: 0, sliderMax: 150,
               onChanged: (v) => _changed(() => j.tappe2OffsetXMm = v)),
-          NumField(label: 'جابه‌جایی عمودی تپهٔ دوم', suffix: 'mm', value: j.tappe2OffsetYMm, width: 200, step: 1,
-              onChanged: (v) => _changed(() => j.tappe2OffsetYMm = v)),
           NumField(label: 'شروع تویی از بالای جیگ', suffix: 'cm', value: j.tahiTopCm, width: 150, step: 0.5,
               onChanged: (v) => _changed(() => j.tahiTopCm = v)),
           NumField(label: 'تویی از کف جیگ (از ابتدای ابزار ۱ کنار زیح)', suffix: 'mm', value: j.tahiBottomGapMm, width: 230, step: 1,
@@ -693,6 +812,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
           NumField(label: 'ابزارهای کنار تویی از کف جیگ (از ابتدای ابزار ۱ کنار زیح)', suffix: 'mm', value: j.sideBottomGapMm, width: 300, step: 1,
               onChanged: (v) => _changed(() => j.sideBottomGapMm = v)),
           NumField(label: 'طول خم پایین ابزارهای کنار تویی (۰ = تا انتها)', suffix: 'cm', value: j.sideBendCm, width: 250, step: 0.5,
+              sliderMin: 0, sliderMax: 40,
               onChanged: (v) => _changed(() => j.sideBendCm = v)),
         ]),
       ]),
@@ -830,8 +950,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
     return [
       Row(children: [
         Expanded(
-          child: NumField(label: 'عمق یقهٔ پشت', suffix: 'cm', value: d.backCollarDepthCm, step: 0.5,
-              onChanged: (v) => _changed(() => d.backCollarDepthCm = v)),
+          child: NumField(label: 'عمق یقهٔ پشت', suffix: 'cm', value: d.backCollarDepthEff, step: 0.5,
+              onChanged: (v) => _changed(() => d.sizes.backCollarLengthCm = v)),
         ),
         FilledButton.tonalIcon(
           onPressed: () => _changed(() => DesignerLogic.backFromFront(d)),

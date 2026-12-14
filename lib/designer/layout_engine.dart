@@ -587,8 +587,8 @@ class LayoutEngine {
         final dx = j.tappe2OffsetXMm.abs() / 10;
         _tileRow(out, code1, region, mask, cx0, gap, false, 0, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
-          _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, j.tappe2OffsetYMm / 10, 'jigTappe2');
-          _tileRow(out, code2, region, mask, cx0 + dir * 2 * dx, gap, false, j.tappe2OffsetYMm / 10, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, 0, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * 2 * dx, gap, false, 0, 'jigTappe2');
         }
       }
     }
@@ -705,9 +705,9 @@ class LayoutEngine {
     final s = d.sizes;
     final out = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'پشت بدن');
     if (!s.hasBody) return out;
-    out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, s.collarWidthCm, d.backCollarDepthCm));
+    out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, d.backCollarWidthEff, d.backCollarDepthEff));
     // ابزارهای کنار یقهٔ پشت: دور کادر یقه، باز در بالا (لبهٔ پارچه)
-    final collarBox = Rect.fromLTWH(s.bodyWidthCm / 2 - s.collarWidthCm / 2, 0, s.collarWidthCm, d.backCollarDepthCm);
+    final collarBox = Rect.fromLTWH(s.bodyWidthCm / 2 - d.backCollarWidthEff / 2, 0, d.backCollarWidthEff, d.backCollarDepthEff);
     ringRows(out, d.backCollarRows, collarBox, 'top', outward: true);
     final damanTop = trim(out, d.backTrim,
         width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: s.jigWidthCm / 2, rekabTop: 0);
