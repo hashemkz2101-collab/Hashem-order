@@ -524,7 +524,23 @@ class LayoutEngine {
       r.bottomRight,
       r.bottomLeft,
     ];
-    final te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
+    // کودوک: ابزار بعد از بنوک دوم (و ابزارهای داخل‌تر) دور کودوک می‌پیچند؛ ابزارهای بیرونی‌تر مثل قبل
+    final enabledEdge = [for (final r in j.edgeRows) if (r.enabled) r];
+    var kodokOn = j.kodokEnabled && (j.kodokLower || j.kodokUpper);
+    var b2Index = enabledEdge.indexWhere((r) => !r.fixed && !r.isCap);
+    if (kodokOn && b2Index < 0) {
+      out.warnings.add('برای کودوک، بنوک دوم (ابزار متغیر) در ابزارهای کنار زیح لازم است.');
+      kodokOn = false;
+    }
+    final xIdx = b2Index <= 0 ? 0 : b2Index - 1; // ابزار بعد از بنوک دوم در آستین
+    final double te;
+    var tOuter = 0.0;
+    if (kodokOn) {
+      tOuter = ringPolygon(out, enabledEdge.sublist(0, xIdx), outline, openEdges: {1, 2, 3});
+      te = rowsThickness(enabledEdge);
+    } else {
+      te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
+    }
 
     final tahiTop = math.max(nb, r.top + j.tahiTopCm);
     final tahiBottom = r.bottom - j.tahiBottomGapMm / 10; // مبدا: ابتدای ابزار ۱ کنار زیح (لبهٔ جیگ)
@@ -562,8 +578,8 @@ class LayoutEngine {
       final xi = side > 0 ? r.right - te : r.left + te;
       final x0 = X(th + tSide);
       // کل فضای وسط (دل زیح): از لبهٔ داخلی ابزارهای کنار زیح و کنار تویی/یقه، شامل بخش بالا کنار یقه
-      final top0 = r.top + te;
-      final botEdge = r.bottom - te; // لبهٔ داخلی ابزارهای کنار زیح: تپه‌ها هرگز از آن عبور نمی‌کنند
+      final top0 = r.top + (kodokOn && j.kodokUpper ? tOuter : te);
+      final botEdge = r.bottom - (kodokOn && j.kodokLower ? tOuter : te); // لبهٔ داخلی ابزارهای کنار زیح: تپه‌ها هرگز از آن عبور نمی‌کنند
       final bot0 = math.min(sideBottom - tSide, botEdge);
       // اگر خم کوتاه‌تر از ابزارهای کنار زیح باشد، فضای کنار انتهای خم تا حلقهٔ بیرونی هم جزو دل زیح است
       final xb = X(bendEnd);
@@ -577,15 +593,18 @@ class LayoutEngine {
         ..lineTo(x0, nb + tSide)
         ..lineTo(X(nOuter), nb + tSide)
         ..close();
-      // کودوک‌ها (مربع گوشه) پیش از ماسک ساخته می‌شوند تا تپه‌های وسط روی آن‌ها نیفتد
-      if (j.kodokEnabled) {
-        if (j.kodokLower) _kodok(out, d, Offset(side > 0 ? xi : xi, botEdge), side, false, poly);
-        if (j.kodokUpper) _kodok(out, d, Offset(xi, top0), side, true, poly);
+      // کودوک: مسیر ابزارهای داخلی دور مربع‌ها می‌چرخد؛ پیش از ماسک ساخته می‌شود
+      final kodokRects = <Rect>[];
+      if (kodokOn) {
+        kodokRects.addAll(_kodok(out, d, enabledEdge, xIdx, b2Index, tOuter, side, cx, nOuter, r));
       }
       // تپه‌ها هرگز روی هیچ ابزاری (شکل واقعی نوارها و زمینهٔ سفید فاصله‌ها) نمی‌افتند
       var mask = poly;
       for (final b in out.bands) {
         mask = Path.combine(PathOperation.difference, mask, _bandShape(b));
+      }
+      for (final k in kodokRects) {
+        mask = Path.combine(PathOperation.difference, mask, Path()..addRect(k));
       }
       final region = Rect.fromLTRB(math.min(x0, xi), top0, math.max(x0, xi), bot0);
       if (region.width > 0 && region.height > 0) {
@@ -607,49 +626,84 @@ class LayoutEngine {
     }
   }
 
-  /// یک کودوک: مربعی به ضلع اندازه، چسبیده به گوشهٔ داخلی ابزار آخر کنار زیح ([corner])؛
-  /// لایه‌های بیرونی از ابزارهای کنار زیح (از ابزار داخلی‌تر به مرکز) تا جایی که فضا باشد،
-  /// و وسط آن تپهٔ کودوک (با امکان چرخش ۴۵ درجه).
-  void _kodok(CanvasLayout out, GarmentDesign d, Offset corner, double side, bool upper, Path poly) {
+  /// کودوک‌های یک نیمهٔ زیح (راست: side=+1، چپ: side=-1). ابزارهای داخلی کنار زیح (از ابزار بعد از
+  /// بنوک دوم به بعد) به‌جای رفتن دور کل جیگ، از کنار راست پایین می‌آیند، دور مربع کودوک می‌چرخند
+  /// (چند خم) و کنار حلقهٔ بیرونی تمام می‌شوند. مربع به حلقهٔ بیرونی چسبیده است.
+  /// داخل مربع: لایه‌های «از بنوک دوم به بعد» از بیرون به مرکز (تا جایی که فضا باشد) و تپهٔ وسط کودوک
+  /// با اندازهٔ ثابت خودش. خروجی: مستطیل‌های کودوک (برای ماسک تپه‌های دل زیح).
+  List<Rect> _kodok(CanvasLayout out, GarmentDesign d, List<DecorationRow> edge, int xIdx, int b2Index,
+      double tOuter, double side, double cx, double nOuter, Rect r) {
     final j = d.jig;
+    final inner = [for (var i = 0; i < edge.length; i++) if (i >= xIdx) i == xIdx ? (edge[i].clone()..gapMm = 0) : edge[i]];
+    final tIn = rowsThickness(inner);
+    // لایه‌های داخل کودوک: از بنوک دوم به بعد در ترتیب آستین (بنوک دوم بیرونی‌ترین)
+    final layers = [for (var i = b2Index; i >= 0; i--) edge[i]];
+    final hs = [for (final l in layers) rowHeight(l)];
     final code = j.kodokCode.trim().isNotEmpty ? j.kodokCode : d.tappe.code;
-    final layers = [for (final r in j.edgeRows.reversed) if (r.enabled && r.code.trim().isNotEmpty) r];
-    final hs = [for (final r in layers) rowHeight(r)];
-    var size = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
     final pm = code.trim().isEmpty ? null : _m(kindOfCode(code), code, 3);
-    if (j.kodokAuto && pm != null) {
-      size = math.max(pm.widthCm, pm.heightCm) + 2 * hs.fold(0.0, (a, b) => a + b);
+
+    double sizeOf(bool upper) {
+      var sz = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
+      if (j.kodokAuto && pm != null) sz = math.max(pm.widthCm, pm.heightCm) + 2 * hs.fold(0.0, (a, b) => a + b);
+      return sz;
     }
-    if (size <= 0.2) return;
-    // مربع: ضلع داخلی به سمت مرکز، ضلع بیرونی روی ابزار آخر
-    final x1 = corner.dx - side * size; // سمت مرکز
-    final y1 = upper ? corner.dy + size : corner.dy - size;
-    final sq = Rect.fromPoints(Offset(corner.dx, corner.dy), Offset(x1, y1));
-    final rows = <DecorationRow>[];
-    var used = 0.0;
-    for (var i = 0; i < layers.length; i++) {
-      if (2 * (used + hs[i]) > size - 0.2) break;
-      used += hs[i];
-      rows.add(layers[i].clone()..gapMm = 0);
+
+    double mx(double x) => side > 0 ? x : 2 * cx - x; // آینه برای نیمهٔ چپ
+    final xe = r.right - tOuter;
+    final yt = r.top + tOuter;
+    final yb = r.bottom - tOuter;
+    final rects = <Rect>[];
+    final pts = <Offset>[];
+    final su = sizeOf(true), sl = sizeOf(false);
+    if (j.kodokUpper && su > 0.2) {
+      final top = yt + tIn;
+      final k = Rect.fromLTRB(xe - su, top, xe, top + su);
+      rects.add(k);
+      pts.addAll([Offset(xe, k.top), Offset(k.left, k.top), Offset(k.left, k.bottom), Offset(xe, k.bottom)]);
+    } else {
+      pts.addAll([Offset(cx + nOuter, yt), Offset(xe, yt)]);
     }
-    if (rows.isNotEmpty) {
-      ringPolygon(out, rows, [sq.topLeft, sq.topRight, sq.bottomRight, sq.bottomLeft]);
+    if (j.kodokLower && sl > 0.2) {
+      final bottom = yb - tIn;
+      final k = Rect.fromLTRB(xe - sl, bottom - sl, xe, bottom);
+      rects.add(k);
+      pts.addAll([Offset(xe, k.top), Offset(k.left, k.top), Offset(k.left, k.bottom), Offset(xe, k.bottom)]);
+    } else {
+      pts.addAll([Offset(xe, yb), Offset(cx, yb)]);
     }
-    final inner = sq.deflate(used);
-    if (code.trim().isEmpty || inner.width <= 0.05) return;
-    final kind = kindOfCode(code);
-    final side2 = math.max(inner.width, inner.height);
-    final rot = j.kodokRotated45;
-    // با چرخش ۴۵ درجه قطر مربع داخلی پر می‌شود
-    final edge = rot ? side2 * math.sqrt2 : side2;
-    out.sprites.add(Sprite(
-      kind: kind,
-      code: code,
-      rect: Rect.fromCenter(center: inner.center, width: edge, height: edge),
-      tag: 'jigKodok',
-      clip: Path()..addRect(inner),
-      angle: rot ? math.pi / 4 : 0,
-    ));
+    // مسیر اصلی: رشد نوار به راست حرکت؛ ringPolyline رشد به چپ می‌خواهد
+    var path = [for (final p in pts) Offset(mx(p.dx), p.dy)];
+    if (side > 0) path = path.reversed.toList();
+    ringPolyline(out, inner, path);
+
+    final result = <Rect>[];
+    for (final k0 in rects) {
+      final k = side > 0 ? k0 : Rect.fromLTRB(mx(k0.right), k0.top, mx(k0.left), k0.bottom);
+      result.add(k);
+      // لایه‌های داخل مربع
+      final rows = <DecorationRow>[];
+      var used = 0.0;
+      for (var i = 0; i < layers.length; i++) {
+        if (2 * (used + hs[i]) > k.width - 0.2) break;
+        used += hs[i];
+        rows.add(layers[i].clone()..gapMm = 0);
+      }
+      if (rows.isNotEmpty) {
+        ringPolygon(out, rows, [k.topLeft, k.topRight, k.bottomRight, k.bottomLeft]);
+      }
+      final inside = k.deflate(used);
+      if (pm == null || inside.width <= 0.05 || inside.height <= 0.05) continue;
+      // تپهٔ وسط با اندازهٔ ثابت خودش، وسط‌چین و بریده‌شده با فضای داخلی (تغییر اندازهٔ کودوک آن را تغییر نمی‌دهد)
+      out.sprites.add(Sprite(
+        kind: kindOfCode(code),
+        code: code,
+        rect: Rect.fromCenter(center: inside.center, width: pm.widthCm, height: pm.heightCm),
+        tag: 'jigKodok',
+        clip: Path()..addRect(inside),
+        angle: j.kodokRotated45 ? math.pi / 4 : 0,
+      ));
+    }
+    return result;
   }
 
   /// شکل واقعی یک نوار (ذوزنقهٔ گوشه‌دار + زمینهٔ سفید فاصله) در مختصات بوم
