@@ -654,16 +654,30 @@ class LayoutEngine {
     final kLow = Rect.fromLTRB(r.right - sl, r.bottom - sl, r.right, r.bottom);
 
     // مسیر ابزارهای داخل‌تر (رشد نوار به راست حرکت)
-    final pts = <Offset>[Offset(startX, yg)];
-    if (upper) {
-      pts.addAll([Offset(kUp.left, yg), Offset(kUp.left, kUp.bottom), Offset(xe, kUp.bottom)]);
+    final pts = <Offset>[];
+    if (lower && !upper) {
+      // ابزار دوم برای کودوک پایین: از بالا در امتداد ضلع راست پایین می‌آید،
+      // سپس از زیر مربع به چپ، از ضلع چپ به بالا و از بالای مربع به راست می‌رود.
+      // دو سر مسیر روی ضلع راست جدا هستند و به یکدیگر وصل نمی‌شوند.
+      pts.addAll([
+        Offset(r.right, r.top),
+        Offset(r.right, kLow.bottom),
+        Offset(kLow.left, kLow.bottom),
+        Offset(kLow.left, kLow.top),
+        Offset(r.right, kLow.top),
+      ]);
     } else {
-      pts.add(Offset(xe, yg));
-    }
-    if (lower) {
-      pts.addAll([Offset(xe, kLow.top), Offset(kLow.left, kLow.top), Offset(kLow.left, r.bottom)]);
-    } else {
-      pts.addAll([Offset(xe, r.bottom - tOuter), Offset(cx, r.bottom - tOuter)]);
+      pts.add(Offset(startX, yg));
+      if (upper) {
+        pts.addAll([Offset(kUp.left, yg), Offset(kUp.left, kUp.bottom), Offset(xe, kUp.bottom)]);
+      } else {
+        pts.add(Offset(xe, yg));
+      }
+      if (lower) {
+        pts.addAll([Offset(xe, kLow.top), Offset(kLow.left, kLow.top), Offset(kLow.left, r.bottom)]);
+      } else {
+        pts.addAll([Offset(xe, r.bottom - tOuter), Offset(cx, r.bottom - tOuter)]);
+      }
     }
     final clean = <Offset>[];
     for (final p in pts) {
