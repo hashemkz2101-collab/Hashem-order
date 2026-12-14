@@ -29,6 +29,7 @@ class Band {
     this.padGapCm = 0,
     this.padStartCut = 0,
     this.padEndCut = 0,
+    this.centerMode = 0,
   });
 
   final AssetKind kind;
@@ -52,6 +53,9 @@ class Band {
   final double padGapCm;
   final double padStartCut;
   final double padEndCut;
+
+  /// ۱ = یک کاشی دقیقاً در مرکز افقی نوار، ۲ = وسط فاصلهٔ بین دو کاشی در مرکز نوار
+  final int centerMode;
 
   double get length => (b - a).distance;
   double get angle => math.atan2(b.dy - a.dy, b.dx - a.dx);
@@ -176,6 +180,7 @@ class LayoutEngine {
           tag: r.id,
           reversed: r.reversed,
           mirroredH: r.mirroredH,
+          centerMode: r.isCap ? r.centerMode : 0,
         ));
       }
       y = rowBottom - h;

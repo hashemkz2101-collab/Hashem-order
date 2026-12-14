@@ -150,28 +150,13 @@ class _NumFieldState extends State<NumField> {
     }
     final step = widget.step;
     final lo = widget.sliderMin, hi = widget.sliderMax;
-    Widget withButtons = field;
-    if (step != null) {
-      withButtons = Row(mainAxisSize: MainAxisSize.min, children: [
-        field,
-        IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'کم کردن',
-            onPressed: widget.enabled ? () => _bump(-step) : null,
-            icon: const Icon(Icons.remove, size: 18)),
-        IconButton(
-            visualDensity: VisualDensity.compact,
-            tooltip: 'زیاد کردن',
-            onPressed: widget.enabled ? () => _bump(step) : null,
-            icon: const Icon(Icons.add, size: 18)),
-      ]);
-    }
+    final Widget withButtons = field;
     if (lo == null || hi == null || hi <= lo) return withButtons;
     // نوار کشویی زیر فیلد می‌آید تا در صفحه‌های کوچک (۱۳۶۶×۷۶۸) کادر ورودی پنهان نشود
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
       withButtons,
       SizedBox(
-        width: widget.width + (step != null ? 80 : 0),
+        width: widget.width,
         height: 28,
         child: Slider(
           min: lo,
@@ -317,7 +302,24 @@ class RowsEditor extends StatelessWidget {
           child: Text('${faDigits(fixedCount)} ابزار ثابت مدل مخفی است؛ با «تنظیمات تکمیلی» قابل مشاهده و ویرایش می‌شود.',
               style: const TextStyle(color: Colors.brown, fontSize: 12)),
         ),
-      for (final i in visible) _row(context, i),
+      ReorderableListView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        onReorder: (o, n) {
+          if (n > o) n -= 1;
+          final objs = [for (final i in visible) rows[i]];
+          objs.insert(n, objs.removeAt(o));
+          for (var k = 0; k < visible.length; k++) {
+            rows[visible[k]] = objs[k];
+          }
+          onChanged();
+        },
+        children: [
+          for (var k = 0; k < visible.length; k++)
+            KeyedSubtree(key: ValueKey('row-${rows[visible[k]].id}'), child: _row(context, visible[k], k)),
+        ],
+      ),
       if (rows.isEmpty)
         const Padding(padding: EdgeInsets.all(8), child: Text('ابزاری اضافه نشده است.', style: TextStyle(color: Colors.black54))),
       Align(
@@ -336,7 +338,7 @@ class RowsEditor extends StatelessWidget {
     ]);
   }
 
-  Widget _row(BuildContext context, int i) {
+  Widget _row(BuildContext context, int i, int pos) {
     final r = rows[i];
     final locked = r.fixed && !advanced;
     final selected = r.id == selectedId;
@@ -351,6 +353,13 @@ class RowsEditor extends StatelessWidget {
           border: Border.all(color: selected ? Colors.orange : Colors.black12),
         ),
         child: Row(children: [
+          ReorderableDragStartListener(
+            index: pos,
+            child: const MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Tooltip(message: 'برای جابه‌جایی بکشید', child: Icon(Icons.drag_indicator, size: 20)),
+            ),
+          ),
           SizedBox(width: 22, child: Text(faDigits(i + 1), textAlign: TextAlign.center)),
           Tooltip(
             message: r.fixed ? 'ابزار ثابت مدل' : 'ابزار متغیر',
@@ -372,7 +381,6 @@ class RowsEditor extends StatelessWidget {
           NumField(
             key: ValueKey('gap-${r.id}'),
             label: gapLabel,
-            suffix: 'mm',
             value: r.gapMm,
             allowNegative: true,
             width: 110,
@@ -387,7 +395,6 @@ class RowsEditor extends StatelessWidget {
             NumField(
               key: ValueKey('rg-${r.id}'),
               label: 'فاصله تکرار',
-              suffix: 'mm',
               value: r.repeatGapMm,
               width: 80,
               onChanged: (v) {
@@ -428,28 +435,6 @@ class RowsEditor extends StatelessWidget {
             icon: Icon(r.enabled ? Icons.visibility : Icons.visibility_off, size: 18),
           ),
           IconButton(
-            tooltip: 'بالا',
-            visualDensity: VisualDensity.compact,
-            onPressed: i == 0 || locked
-                ? null
-                : () {
-                    rows.insert(i - 1, rows.removeAt(i));
-                    onChanged();
-                  },
-            icon: const Icon(Icons.arrow_upward, size: 18),
-          ),
-          IconButton(
-            tooltip: 'پایین',
-            visualDensity: VisualDensity.compact,
-            onPressed: i == rows.length - 1 || locked
-                ? null
-                : () {
-                    rows.insert(i + 1, rows.removeAt(i));
-                    onChanged();
-                  },
-            icon: const Icon(Icons.arrow_downward, size: 18),
-          ),
-          IconButton(
             tooltip: 'حذف',
             visualDensity: VisualDensity.compact,
             onPressed: locked
@@ -462,6 +447,44 @@ class RowsEditor extends StatelessWidget {
           ),
         ]),
       ),
+    );
+  }
+}
+
+/// دو دکمهٔ تنظیم کپ نسبت به مرکز افقی بوم: کپ وسط / فاصلهٔ بین کپ‌ها وسط
+class CapCenterButtons extends StatelessWidget {
+  const CapCenterButtons({super.key, required this.rows, required this.onChanged});
+  final List<DecorationRow> rows;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final caps = rows.where((r) => r.isCap).toList();
+    if (caps.isEmpty) return const SizedBox.shrink();
+    final mode = caps.first.centerMode;
+    void set(int m) {
+      for (final r in caps) {
+        r.centerMode = r.centerMode == m ? 0 : m;
+      }
+      onChanged();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(spacing: 8, runSpacing: 6, children: [
+        FilterChip(
+          avatar: const Icon(Icons.vertical_align_center, size: 16),
+          label: const Text('کپ وسط'),
+          selected: mode == 1,
+          onSelected: (_) => set(1),
+        ),
+        FilterChip(
+          avatar: const Icon(Icons.space_bar, size: 16),
+          label: const Text('فاصلهٔ کپ‌ها وسط'),
+          selected: mode == 2,
+          onSelected: (_) => set(2),
+        ),
+      ]),
     );
   }
 }
@@ -512,18 +535,18 @@ class JanTakEditor extends StatelessWidget {
               label: 'تعداد ردیف', value: c.rowCount.toDouble(), width: 90, step: 1,
               onChanged: (v) => set(() => c.rowCount = v.round().clamp(1, 40))),
         NumField(
-            label: 'فاصله افقی', suffix: 'mm', value: c.horizontalGapMm, allowNegative: true, step: 1,
+            label: 'فاصله افقی', value: c.horizontalGapMm, allowNegative: true, step: 1,
             sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.horizontalGapMm = v)),
         NumField(
-            label: 'فاصله عمودی', suffix: 'mm', value: c.verticalGapMm, allowNegative: true, step: 1,
+            label: 'فاصله عمودی', value: c.verticalGapMm, allowNegative: true, step: 1,
             sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.verticalGapMm = v)),
         NumField(
-            label: 'فاصله از کپ', suffix: 'mm', value: c.initialGapMm, allowNegative: true, step: 1,
+            label: 'فاصله از کپ', value: c.initialGapMm, allowNegative: true, step: 1,
             onChanged: (v) => set(() => c.initialGapMm = v)),
         NumField(
-            label: 'جابه‌جایی افقی', suffix: 'mm', value: c.offsetXMm, allowNegative: true, step: 5,
+            label: 'جابه‌جایی افقی', value: c.offsetXMm, allowNegative: true, step: 5,
             onChanged: (v) => set(() => c.offsetXMm = v)),
       ]),
     ]);
@@ -545,7 +568,7 @@ class VolEditor extends StatelessWidget {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       NumField(
-          label: 'فاصله ول‌ها از کپ', suffix: 'mm', value: c.capGapMm, allowNegative: true, step: 1, width: 130, sliderMin: -20, sliderMax: 100,
+          label: 'فاصله ول‌ها از کپ', value: c.capGapMm, allowNegative: true, step: 1, width: 130, sliderMin: -20, sliderMax: 100,
           onChanged: (v) => set(() => c.capGapMm = v)),
       const SizedBox(height: 8),
       for (var i = 0; i < c.rows.length; i++)
@@ -569,11 +592,11 @@ class VolEditor extends StatelessWidget {
                 if (i > 0)
                   NumField(
                       key: ValueKey('vs-${c.rows[i].id}'),
-                      label: 'فاصله افقی', suffix: 'mm', value: c.rows[i].sideGapMm, allowNegative: true, step: 1, sliderMin: -20, sliderMax: 100,
+                      label: 'فاصله افقی', value: c.rows[i].sideGapMm, allowNegative: true, step: 1, sliderMin: -20, sliderMax: 100,
                       onChanged: (v) => set(() => c.rows[i].sideGapMm = v)),
                 NumField(
                     key: ValueKey('vf-${c.rows[i].id}'),
-                    label: 'جابه‌جایی عمودی', suffix: 'mm', value: c.rows[i].floorOffsetMm, allowNegative: true, step: 1, sliderMin: -50, sliderMax: 100,
+                    label: 'جابه‌جایی عمودی', value: c.rows[i].floorOffsetMm, allowNegative: true, step: 1, sliderMin: -50, sliderMax: 100,
                     onChanged: (v) => set(() => c.rows[i].floorOffsetMm = v)),
                 NumField(
                     key: ValueKey('vr-${c.rows[i].id}'),
@@ -581,7 +604,7 @@ class VolEditor extends StatelessWidget {
                     onChanged: (v) => set(() => c.rows[i].repeat = v.round().clamp(1, 50))),
                 NumField(
                     key: ValueKey('vg-${c.rows[i].id}'),
-                    label: 'فاصله تکرار', suffix: 'mm', value: c.rows[i].repeatGapMm, allowNegative: true,
+                    label: 'فاصله تکرار', value: c.rows[i].repeatGapMm, allowNegative: true,
                     onChanged: (v) => set(() => c.rows[i].repeatGapMm = v)),
               ]),
             ),

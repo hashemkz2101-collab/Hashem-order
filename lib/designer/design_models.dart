@@ -69,6 +69,7 @@ class DecorationRow {
     this.reversed = false,
     this.mirroredH = false,
     this.kajkol = false,
+    this.centerMode = 0,
   }) : id = id ?? newId();
 
   final String id;
@@ -94,6 +95,9 @@ class DecorationRow {
   /// ردیف کجکول که خودکار پشت طناب گذاشته شده (با تیک کجکول در مرحلهٔ مدل)
   bool kajkol;
 
+  /// فقط برای کپ در جهت افقی: ۰ = عادی، ۱ = یک کپ در مرکز بوم، ۲ = وسط فاصلهٔ بین دو کپ در مرکز بوم
+  int centerMode;
+
   bool get isCap => kind == AssetKind.tappe;
 
   DecorationRow clone({bool keepId = false}) => DecorationRow(
@@ -107,6 +111,7 @@ class DecorationRow {
         reversed: reversed,
         mirroredH: mirroredH,
         kajkol: kajkol,
+        centerMode: centerMode,
       );
 
   Map<String, dynamic> toJson() => {
@@ -120,6 +125,7 @@ class DecorationRow {
         'reversed': reversed,
         'mirroredH': mirroredH,
         'kajkol': kajkol,
+        'centerMode': centerMode,
       };
 
   factory DecorationRow.fromJson(Map<String, dynamic> j) => DecorationRow(
@@ -133,6 +139,7 @@ class DecorationRow {
         reversed: bb(j['reversed']),
         mirroredH: bb(j['mirroredH']),
         kajkol: bb(j['kajkol']),
+        centerMode: ii(j['centerMode']),
       );
 
   static List<DecorationRow> listFrom(Object? v) =>

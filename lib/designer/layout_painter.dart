@@ -168,6 +168,10 @@ class LayoutPainter extends CustomPainter {
         origin = xs;
       } else if (mitE && !mitS && step0 > 0) {
         origin = xe;
+      } else if (b.centerMode == 1) {
+        origin = len / 2 - m.widthCm / 2;
+      } else if (b.centerMode == 2) {
+        origin = len / 2 + b.repeatGapCm / 2;
       } else {
         origin = xs;
       }

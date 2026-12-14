@@ -54,7 +54,7 @@ class _PresetDialogState extends State<_PresetDialog> {
                 ),
               ),
               FilterChip(
-                label: const Text('بچگانه (فاصله دامن ۳۰ میلی‌متر)'),
+                label: const Text('بچگانه (فاصله دامن ۳۰)'),
                 selected: p.child,
                 onSelected: (v) => _set(() => p.child = v),
               ),
@@ -90,7 +90,7 @@ class _PresetDialogState extends State<_PresetDialog> {
                   onChanged: (v) => _set(() => p.damanToolCount = v.round().clamp(1, 12))),
               NumField(label: 'ابزار رکب (≤۱۲)', value: p.rekabToolCount.toDouble(), width: 110,
                   onChanged: (v) => _set(() => p.rekabToolCount = v.round().clamp(1, 12))),
-              NumField(label: 'فاصله جان‌تک', suffix: 'mm', value: p.janTakGapMm,
+              NumField(label: 'فاصله جان‌تک', value: p.janTakGapMm,
                   onChanged: (v) => _set(() => p.janTakGapMm = v)),
               NumField(label: 'ارتفاع مثلث پندول', suffix: 'cm', value: p.pendolTriangleHeightCm, width: 130,
                   onChanged: (v) => _set(() => p.pendolTriangleHeightCm = v)),
@@ -138,7 +138,18 @@ class _PresetDialogState extends State<_PresetDialog> {
                   'هر جایگاه یکی از این‌ها را انتخاب می‌کند؛ ابزار ثابت می‌تواند چند جا تکرار شود.',
                   style: const TextStyle(color: Colors.black54)),
               const SizedBox(height: 8),
-              for (var i = 0; i < p.sleeveSlots.length; i++) _slot(i),
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorder: (o, n) => _set(() {
+                  if (n > o) n -= 1;
+                  p.sleeveSlots.insert(n, p.sleeveSlots.removeAt(o));
+                }),
+                children: [
+                  for (var i = 0; i < p.sleeveSlots.length; i++) KeyedSubtree(key: ObjectKey(p.sleeveSlots[i]), child: _slot(i)),
+                ],
+              ),
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
@@ -225,6 +236,10 @@ class _PresetDialogState extends State<_PresetDialog> {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(children: [
+        ReorderableDragStartListener(
+          index: i,
+          child: const MouseRegion(cursor: SystemMouseCursors.grab, child: Icon(Icons.drag_indicator, size: 20)),
+        ),
         SizedBox(width: 24, child: Text(faDigits(i + 1), textAlign: TextAlign.center)),
         SizedBox(
           width: 200,
@@ -250,23 +265,12 @@ class _PresetDialogState extends State<_PresetDialog> {
         NumField(
           key: ValueKey('slot-gap-$i-${p.sleeveSlots.length}'),
           label: i == 0 ? 'فاصله از پایین' : 'فاصله از قبلی',
-          suffix: 'mm',
           value: s.gapMm,
           allowNegative: true,
           width: 110,
           onChanged: (v) => _set(() => s.gapMm = v),
         ),
         const Spacer(),
-        IconButton(
-          onPressed: i == 0 ? null : () => _set(() => p.sleeveSlots.insert(i - 1, p.sleeveSlots.removeAt(i))),
-          icon: const Icon(Icons.arrow_upward, size: 18),
-        ),
-        IconButton(
-          onPressed: i == p.sleeveSlots.length - 1
-              ? null
-              : () => _set(() => p.sleeveSlots.insert(i + 1, p.sleeveSlots.removeAt(i))),
-          icon: const Icon(Icons.arrow_downward, size: 18),
-        ),
         IconButton(
           onPressed: () => _set(() => p.sleeveSlots.removeAt(i)),
           icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
