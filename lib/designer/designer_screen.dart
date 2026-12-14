@@ -1020,21 +1020,67 @@ class _DesignerScreenState extends State<DesignerScreen> {
       Expanded(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: _CanvasView(layout: l, assets: a, selectedTag: _selected, onDragCm: drag, tick: _paintTick),
+          child: _CanvasView(
+            layout: l,
+            assets: a,
+            selectedTag: _selected,
+            onDragCm: drag,
+            tick: _paintTick,
+            onPick: (tag) => setState(() => _selected = tag),
+            onErase: (tag) {
+              final r = DesignerLogic.rowById(d, tag);
+              if (r == null || r.kajkol) return;
+              _changed(() {
+                DesignerLogic.removeRowById(d, tag);
+                if (_selected == tag) _selected = '';
+              });
+            },
+            onMirror: (tag, vertical) {
+              final r = DesignerLogic.rowById(d, tag);
+              if (r == null) return;
+              _changed(() {
+                if (vertical) {
+                  r.mirroredH = !r.mirroredH;
+                } else {
+                  r.reversed = !r.reversed;
+                }
+              });
+            },
+          ),
         ),
       ),
     ]);
   }
 }
 
+enum _CanvasTool { pan, select, layer, mirror, erase }
+
 /// نمایش بوم با زوم (غلتک موس) و جابجایی؛ نوار ابزار سمت چپ مثل برنامهٔ قبلی
 class _CanvasView extends StatefulWidget {
-  const _CanvasView({required this.layout, required this.assets, this.selectedTag = '', this.onDragCm, this.tick = 0});
+  const _CanvasView({
+    required this.layout,
+    required this.assets,
+    this.selectedTag = '',
+    this.onDragCm,
+    this.tick = 0,
+    this.onPick,
+    this.onErase,
+    this.onMirror,
+  });
   final CanvasLayout layout;
   final AssetLibrary assets;
   final String selectedTag;
   final void Function(Offset deltaCm)? onDragCm;
   final int tick;
+
+  /// کلیک روی یک ردیف (انتخاب / لایهٔ فعال)
+  final void Function(String tag)? onPick;
+
+  /// پاک‌کن: حذف ردیف زیر موس
+  final void Function(String tag)? onErase;
+
+  /// آینه: (تگ، ردیف عمودی است؟)
+  final void Function(String tag, bool vertical)? onMirror;
 
   @override
   State<_CanvasView> createState() => _CanvasViewState();
@@ -1043,7 +1089,7 @@ class _CanvasView extends StatefulWidget {
 class _CanvasViewState extends State<_CanvasView> {
   double _zoom = 1;
   Offset _pan = Offset.zero;
-  bool _panMode = true;
+  _CanvasTool _tool0 = _CanvasTool.pan;
 
   void _setZoom(double z, [Offset? focal, Size? area]) {
     final nz = z.clamp(0.3, 12.0).toDouble();
@@ -1090,6 +1136,8 @@ class _CanvasViewState extends State<_CanvasView> {
       return const Center(child: Text('ابتدا اندازه‌ها را وارد کنید.', style: TextStyle(color: Colors.black45)));
     }
     final canEdit = widget.onDragCm != null;
+    final canPick = widget.onPick != null;
+    final tool = _tool0;
     final toolbar = Container(
       width: 60,
       margin: const EdgeInsets.only(right: 6),
@@ -1097,8 +1145,15 @@ class _CanvasViewState extends State<_CanvasView> {
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: 4),
-          _tool(Icons.pan_tool_alt, 'جابجایی بوم', () => setState(() => _panMode = true), active: _panMode || !canEdit),
-          if (canEdit) _tool(Icons.near_me, 'انتخاب و جابجایی', () => setState(() => _panMode = false), active: !_panMode),
+          _tool(Icons.pan_tool_alt, 'جابجایی بوم', () => setState(() => _tool0 = _CanvasTool.pan), active: tool == _CanvasTool.pan),
+          if (canPick || canEdit)
+            _tool(Icons.near_me, 'انتخاب و جابجایی', () => setState(() => _tool0 = _CanvasTool.select), active: tool == _CanvasTool.select),
+          if (canPick)
+            _tool(Icons.layers, 'لایهٔ فعال', () => setState(() => _tool0 = _CanvasTool.layer), active: tool == _CanvasTool.layer),
+          if (widget.onMirror != null)
+            _tool(Icons.flip, 'آینه', () => setState(() => _tool0 = _CanvasTool.mirror), active: tool == _CanvasTool.mirror),
+          if (widget.onErase != null)
+            _tool(Icons.auto_fix_normal, 'پاک‌کن', () => setState(() => _tool0 = _CanvasTool.erase), active: tool == _CanvasTool.erase),
           const Divider(height: 10),
           _tool(Icons.add, 'زوم +', () => _setZoom(_zoom * 1.25)),
           _tool(Icons.remove, 'زوم −', () => _setZoom(_zoom / 1.25)),
@@ -1111,11 +1166,52 @@ class _CanvasViewState extends State<_CanvasView> {
       final fit = [c.maxWidth / layout.widthCm, c.maxHeight / layout.heightCm].reduce((a, b) => a < b ? a : b);
       final scale = fit * _zoom;
       final size = Size(layout.widthCm * scale, layout.heightCm * scale);
+      final origin = Offset((c.maxWidth - size.width) / 2, (c.maxHeight - size.height) / 2) + _pan;
       final paint = CustomPaint(
         size: size,
-        painter: LayoutPainter(layout: layout, assets: widget.assets, scale: scale, selectedTag: widget.selectedTag, repaintKey: widget.tick),
+        painter: LayoutPainter(
+          layout: layout,
+          assets: widget.assets,
+          scale: scale,
+          selectedTag: widget.selectedTag,
+          repaintKey: widget.tick,
+          dimOthers: tool == _CanvasTool.layer,
+        ),
       );
       final area = Size(c.maxWidth, c.maxHeight);
+      final moves = tool == _CanvasTool.select && canEdit;
+      final cursor = switch (tool) {
+        _CanvasTool.pan => SystemMouseCursors.grab,
+        _CanvasTool.select => canEdit ? SystemMouseCursors.move : SystemMouseCursors.click,
+        _ => SystemMouseCursors.precise,
+      };
+
+      Band? bandOf(String tag) {
+        for (final b in layout.bands) {
+          if (b.tag == tag) return b;
+        }
+        return null;
+      }
+
+      void onTap(Offset local) {
+        if (tool == _CanvasTool.pan) return;
+        final tag = tagAt(layout, (local - origin) / scale);
+        if (tag == null) return;
+        switch (tool) {
+          case _CanvasTool.select:
+          case _CanvasTool.layer:
+            widget.onPick?.call(tag);
+          case _CanvasTool.erase:
+            widget.onErase?.call(tag);
+          case _CanvasTool.mirror:
+            final b = bandOf(tag);
+            final vertical = b != null && (b.b.dy - b.a.dy).abs() > (b.b.dx - b.a.dx).abs();
+            widget.onMirror?.call(tag, vertical);
+          case _CanvasTool.pan:
+            break;
+        }
+      }
+
       return Listener(
         onPointerSignal: (e) {
           if (e is PointerScrollEvent) {
@@ -1126,19 +1222,22 @@ class _CanvasViewState extends State<_CanvasView> {
         child: ClipRect(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => onTap(d.localPosition),
             onPanUpdate: (dt) {
-              if (_panMode || !canEdit) {
-                setState(() => _pan += dt.delta);
-              } else {
+              if (moves) {
                 widget.onDragCm!(dt.delta / scale);
+              } else if (tool == _CanvasTool.pan) {
+                setState(() => _pan += dt.delta);
               }
             },
             child: MouseRegion(
-              cursor: (_panMode || !canEdit) ? SystemMouseCursors.grab : SystemMouseCursors.move,
+              cursor: cursor,
               child: SizedBox(
                 width: c.maxWidth,
                 height: c.maxHeight,
-                child: Transform.translate(offset: _pan, child: Center(child: paint)),
+                child: Stack(clipBehavior: Clip.none, children: [
+                  Positioned(left: origin.dx, top: origin.dy, width: size.width, height: size.height, child: paint),
+                ]),
               ),
             ),
           ),

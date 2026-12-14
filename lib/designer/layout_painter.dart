@@ -14,6 +14,7 @@ class LayoutPainter extends CustomPainter {
     this.selectedTag = '',
     this.forPrint = false,
     this.repaintKey = 0,
+    this.dimOthers = false,
   });
 
   final CanvasLayout layout;
@@ -24,6 +25,9 @@ class LayoutPainter extends CustomPainter {
   final String selectedTag;
   final bool forPrint;
   final int repaintKey;
+
+  /// «لایهٔ فعال»: همهٔ ردیف‌ها به‌جز ردیف انتخاب‌شده کم‌رنگ می‌شوند
+  final bool dimOthers;
 
   static final _white = Paint()..color = Colors.white;
 
@@ -47,6 +51,15 @@ class LayoutPainter extends CustomPainter {
     }
     for (final s in layout.sprites) {
       _sprite(canvas, s);
+    }
+    if (!forPrint && dimOthers && selectedTag.isNotEmpty) {
+      canvas.drawRect(body, Paint()..color = const Color(0xB3FFFFFF));
+      for (final b in layout.bands) {
+        if (b.tag.startsWith(selectedTag)) _band(canvas, b);
+      }
+      for (final s in layout.sprites) {
+        if (s.tag.startsWith(selectedTag)) _sprite(canvas, s);
+      }
     }
     for (final c in layout.cutouts) {
       canvas.drawPath(c, forPrint ? _white : (Paint()..color = const Color(0xFFDADADA)));

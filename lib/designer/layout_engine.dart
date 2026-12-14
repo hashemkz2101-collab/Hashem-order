@@ -108,6 +108,34 @@ class CanvasLayout {
   bool get isEmpty => bands.isEmpty && sprites.isEmpty && fills.isEmpty;
 }
 
+/// تشخیص این‌که نقطهٔ [p] (سانتی‌متر روی بوم) روی کدام ردیف/تصویر افتاده است؛ تگ بالاترین را برمی‌گرداند
+String? tagAt(CanvasLayout l, Offset p) {
+  for (final s in l.sprites.reversed) {
+    if (s.tag.isNotEmpty && s.rect.contains(p)) return s.tag;
+  }
+  for (final b in l.bands.reversed) {
+    if (b.tag.isEmpty || b.length <= 0 || b.thickness <= 0) continue;
+    final d = p - b.a;
+    final c = math.cos(b.angle), sn = math.sin(b.angle);
+    final lx = d.dx * c + d.dy * sn;
+    final ly = -d.dx * sn + d.dy * c;
+    final path = Path()
+      ..moveTo(0, 0)
+      ..lineTo(b.length, 0)
+      ..lineTo(b.length - b.farEndCut, -b.thickness)
+      ..lineTo(b.farStartCut, -b.thickness)
+      ..close();
+    if (path.contains(Offset(lx, ly))) return b.tag;
+  }
+  for (final f in l.fills.reversed) {
+    if (f.tag.isNotEmpty && f.rect.contains(p)) return f.tag;
+  }
+  for (final f in l.fillPaths.reversed) {
+    if (f.tag.isNotEmpty && f.path.contains(p)) return f.tag;
+  }
+  return null;
+}
+
 class LayoutEngine {
   LayoutEngine(this.metricsOf);
   final MetricsOf metricsOf;

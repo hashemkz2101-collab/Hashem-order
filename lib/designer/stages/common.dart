@@ -12,6 +12,39 @@ IconData _kindIcon(AssetKind k) => switch (k) {
       AssetKind.vol => Icons.view_week_outlined,
     };
 
+/// دکمهٔ آچار: انتخاب منبع تصویر (بنوک‌ها / کپ و گل‌ها / پوشهٔ جان‌تک / پوشهٔ ول)
+class SourceMenu extends StatelessWidget {
+  const SourceMenu({super.key, required this.kind, required this.options, required this.onSelected, this.enabled = true});
+  final AssetKind kind;
+  final List<AssetKind> options;
+  final ValueChanged<AssetKind> onSelected;
+  final bool enabled;
+
+  static String _title(AssetKind k) => switch (k) {
+        AssetKind.tools => 'بنوک‌ها (پوشهٔ ابزارها)',
+        AssetKind.tappe => 'کپ و گل‌ها (پوشهٔ تپه‌ها)',
+        AssetKind.jantak => 'پوشهٔ جان‌تک',
+        AssetKind.vol => 'پوشهٔ ول',
+      };
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<AssetKind>(
+        enabled: enabled,
+        tooltip: 'منبع تصویر: ${_title(kind)}',
+        icon: Icon(Icons.build, size: 18, color: kind == options.first ? null : Colors.deepOrange),
+        initialValue: kind,
+        onSelected: onSelected,
+        itemBuilder: (_) => [
+          for (final k in options)
+            CheckedPopupMenuItem(value: k, checked: k == kind, child: Row(children: [
+              Icon(_kindIcon(k), size: 16),
+              const SizedBox(width: 6),
+              Text(_title(k)),
+            ])),
+        ],
+      );
+}
+
 String fmtNum(double v) {
   if (v == v.roundToDouble()) return v.toStringAsFixed(0);
   return v.toStringAsFixed(1);
@@ -30,6 +63,8 @@ class NumField extends StatefulWidget {
     this.allowNegative = false,
     this.step,
     this.scrub = false,
+    this.sliderMin,
+    this.sliderMax,
   });
 
   final String label;
@@ -45,6 +80,10 @@ class NumField extends StatefulWidget {
 
   /// اگر true باشد، با کشیدن روی فیلد (راست=زیاد، چپ=کم) مقدار عوض می‌شود
   final bool scrub;
+
+  /// اگر هر دو داده شوند، یک نوار کشویی (Slider) برای تنظیم سریع کنار فیلد می‌آید
+  final double? sliderMin;
+  final double? sliderMax;
 
   @override
   State<NumField> createState() => _NumFieldState();
@@ -110,9 +149,28 @@ class _NumFieldState extends State<NumField> {
       );
     }
     final step = widget.step;
-    if (step == null) return field;
+    final lo = widget.sliderMin, hi = widget.sliderMax;
+    final slider = lo != null && hi != null && hi > lo
+        ? SizedBox(
+            width: 150,
+            child: Slider(
+              min: lo,
+              max: hi,
+              divisions: ((hi - lo) / (step ?? 1)).round().clamp(1, 1000),
+              value: widget.value.clamp(lo, hi).toDouble(),
+              onChanged: widget.enabled
+                  ? (v) {
+                      _c.text = fmtNum(v);
+                      widget.onChanged(v);
+                    }
+                  : null,
+            ),
+          )
+        : null;
+    if (step == null) return slider == null ? field : Row(mainAxisSize: MainAxisSize.min, children: [field, slider]);
     return Row(mainAxisSize: MainAxisSize.min, children: [
       field,
+      if (slider != null) slider,
       IconButton(
           visualDensity: VisualDensity.compact,
           tooltip: 'کم کردن',
@@ -315,6 +373,8 @@ class RowsEditor extends StatelessWidget {
             width: 110,
             step: 1,
             scrub: true,
+            sliderMin: -20,
+            sliderMax: 60,
             onChanged: (v) {
               r.gapMm = v;
               onChanged();
@@ -346,18 +406,14 @@ class RowsEditor extends StatelessWidget {
               icon: Icon(Icons.flip, size: 18, color: r.reversed ? Colors.deepPurple : null),
             ),
           if (allowCap)
-            IconButton(
-              tooltip: 'منبع تصویر: ${r.kind.label} — زدن برای تغییر',
-              visualDensity: VisualDensity.compact,
-              onPressed: locked
-                  ? null
-                  : () {
-                      const order = [AssetKind.tools, AssetKind.tappe, AssetKind.jantak, AssetKind.vol];
-                      final idx = order.indexOf(r.kind);
-                      r.kind = order[(idx + 1) % order.length];
-                      onChanged();
-                    },
-              icon: Icon(_kindIcon(r.kind), size: 18),
+            SourceMenu(
+              kind: r.kind,
+              enabled: !locked,
+              options: const [AssetKind.tools, AssetKind.tappe, AssetKind.jantak, AssetKind.vol],
+              onSelected: (k) {
+                r.kind = k;
+                onChanged();
+              },
             ),
           IconButton(
             tooltip: r.enabled ? 'غیرفعال کردن' : 'فعال کردن',
@@ -430,13 +486,10 @@ class JanTakEditor extends StatelessWidget {
             width: 110,
             enabled: !readOnlyCode,
             onChanged: (v) => set(() => c.code = v)),
-        IconButton(
-          tooltip: 'منبع تصویر: ${c.kind.label} — زدن برای تغییر (بنوک‌ها / کپ و گل‌ها / پوشهٔ جان‌تک)',
-          onPressed: () => set(() {
-            const order = [AssetKind.jantak, AssetKind.tappe, AssetKind.tools];
-            c.kind = order[(order.indexOf(c.kind) + 1) % order.length];
-          }),
-          icon: Icon(_kindIcon(c.kind)),
+        SourceMenu(
+          kind: c.kind,
+          options: const [AssetKind.jantak, AssetKind.tappe, AssetKind.tools],
+          onSelected: (k) => set(() => c.kind = k),
         ),
         SizedBox(
           width: 170,
@@ -457,12 +510,15 @@ class JanTakEditor extends StatelessWidget {
               onChanged: (v) => set(() => c.rowCount = v.round().clamp(1, 40))),
         NumField(
             label: 'فاصله افقی', suffix: 'mm', value: c.horizontalGapMm, allowNegative: true, step: 1,
+            sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.horizontalGapMm = v)),
         NumField(
             label: 'فاصله عمودی', suffix: 'mm', value: c.verticalGapMm, allowNegative: true, step: 1,
+            sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.verticalGapMm = v)),
         NumField(
             label: 'فاصله از کپ', suffix: 'mm', value: c.initialGapMm, allowNegative: true, step: 1,
+            sliderMin: -20, sliderMax: 80,
             onChanged: (v) => set(() => c.initialGapMm = v)),
         NumField(
             label: 'جابه‌جایی افقی', suffix: 'mm', value: c.offsetXMm, allowNegative: true, step: 5,
@@ -503,15 +559,10 @@ class VolEditor extends StatelessWidget {
                     key: ValueKey('vc-${c.rows[i].id}'),
                     label: 'کد ول', value: c.rows[i].code, width: 90,
                     onChanged: (v) => set(() => c.rows[i].code = v)),
-                IconButton(
-                  tooltip: 'منبع تصویر: ${c.rows[i].kind.label} — زدن برای تغییر',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => set(() {
-                    const order = [AssetKind.vol, AssetKind.tappe, AssetKind.tools];
-                    final r = c.rows[i];
-                    r.kind = order[(order.indexOf(r.kind) + 1) % order.length];
-                  }),
-                  icon: Icon(_kindIcon(c.rows[i].kind), size: 18),
+                SourceMenu(
+                  kind: c.rows[i].kind,
+                  options: const [AssetKind.vol, AssetKind.tappe, AssetKind.tools],
+                  onSelected: (k) => set(() => c.rows[i].kind = k),
                 ),
                 if (i > 0)
                   NumField(

@@ -16,53 +16,7 @@ class DesignerLogic {
     final oldAuto = capCodeFor(oldTappeCode);
     final fresh = capCodeFor(d.tappe.code);
     bool follows(String c) => c.isEmpty || c == oldAuto || c == oldTappeCode || c == '24';
-    for (final rows in [
-      d.sleeve.rows,
-      d.pants.rows,
-      d.tak.rows,
-      d.jig.tahiSideRows,
-      d.jig.edgeRows,
-      d.frontTrim.daman,
-      d.backTrim.daman,
-      d.pendol.rows,
-      d.backCollarRows,
-    ]) {
-      for (final r in rows) {
-        if (r.isCap && follows(r.code)) r.code = fresh;
-      }
-    }
-    for (final t in [d.frontTrim, d.backTrim]) {
-      if (follows(t.rekab.capCode)) t.rekab.capCode = fresh;
-    }
-  }
-
-  static bool _isTanab(DecorationRow r) =>
-      !r.kajkol && r.kind == AssetKind.tools && catalog.kindOf(r.code) == FixedToolKind.tanab;
-
-  static void _syncKajkolList(List<DecorationRow> rows, String code, {bool before = false}) {
-    rows.removeWhere((r) => r.kajkol);
-    if (code.isEmpty) return;
-    for (var i = rows.length - 1; i >= 0; i--) {
-      if (!_isTanab(rows[i])) continue;
-      rows.insert(before ? i : i + 1, DecorationRow(code: code, gapMm: 0, fixed: true, kajkol: true));
-    }
-  }
-
-  /// کجکول را در همهٔ بخش‌ها پشت هر طناب می‌گذارد (یا اگر خاموش است برمی‌دارد)
-  static void syncKajkol(GarmentDesign d) {
-    final code = d.kajkol ? d.kajkolCode.trim() : '';
-    for (final rows in [
-      d.sleeve.rows,
-      d.pants.rows,
-      d.tak.rows,
-      d.jig.tahiSideRows,
-      d.frontTrim.daman,
-      d.frontTrim.rekab.rows,
-      d.backTrim.daman,
-      d.backTrim.rekab.rows,
-      d.pendol.rows,
-      d.backCollarRows,
-    ]) {
+    for (final rows in _frontLists(d)) {
       _syncKajkolList(rows, code);
     }
     // ابزارهای کنار زیح وارونهٔ آستین‌اند؛ برای حفظ ترتیب هندسی کجکول پیش از طناب می‌آید
