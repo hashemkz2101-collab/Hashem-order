@@ -633,8 +633,9 @@ class LayoutEngine {
     final b2 = edge.indexWhere((e) => !e.fixed && !e.isCap);
     final layers = edge.sublist(0, b2 < 0 ? edge.length : b2);
     final hs = [for (final l in layers) rowHeight(l)];
-    final code = j.kodokCode.trim().isNotEmpty ? j.kodokCode : d.tappe.code;
-    final pm = code.trim().isEmpty ? null : _m(kindOfCode(code), code, 3);
+    // تپهٔ وسط کودوک فقط با «کد تپه وسط کودوک» ساخته می‌شود (بدون جایگزینی با تپهٔ اصلی)
+    final code = j.kodokCode.trim();
+    final pm = code.isEmpty ? null : _m(kindOfCode(code), code, 3);
 
     double sizeOf(bool upper) {
       var sz = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
