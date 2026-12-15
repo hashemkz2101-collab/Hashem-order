@@ -508,6 +508,8 @@ class JigConfig {
     this.kodokCode = '',
     this.kodokRotated45 = false,
     this.kodokWrapCount = 1,
+    this.kodokToolCode = '',
+    this.kodokToolCount = 0,
     this.kodokLowerRef = '',
     this.kodokLowerCorner = 'br_in',
     this.kodokUpperRef = '',
@@ -562,6 +564,10 @@ class JigConfig {
   /// هندسی آن (tr_out, tr_in, br_out, br_in). موقعیت کودوک از همین رابطه محاسبه می‌شود.
   /// تعداد ابزارهای بعد از ابزار مرجع که دور کودوک می‌پیچند؛ ابزارهای بعدتر لایهٔ داخل کودوک‌اند
   int kodokWrapCount;
+
+  /// ابزاری که کودوک واقعاً با آن ساخته می‌شود (حلقه‌های هم‌مرکز داخل مربع) و تعداد حلقه‌ها (۰ = خودکار تا پر شدن)
+  String kodokToolCode;
+  int kodokToolCount;
   String kodokLowerRef;
   String kodokLowerCorner;
   String kodokUpperRef;
@@ -595,6 +601,8 @@ class JigConfig {
         'kodokCode': kodokCode,
         'kodokRotated45': kodokRotated45,
         'kodokWrapCount': kodokWrapCount,
+        'kodokToolCode': kodokToolCode,
+        'kodokToolCount': kodokToolCount,
         'kodokLowerRef': kodokLowerRef,
         'kodokLowerCorner': kodokLowerCorner,
         'kodokUpperRef': kodokUpperRef,
@@ -625,6 +633,8 @@ class JigConfig {
         kodokCode: ss(j['kodokCode']),
         kodokRotated45: bb(j['kodokRotated45']),
         kodokWrapCount: (j['kodokWrapCount'] is num) ? (j['kodokWrapCount'] as num).toInt().clamp(1, 20) : 1,
+        kodokToolCode: ss(j['kodokToolCode']),
+        kodokToolCount: (j['kodokToolCount'] is num) ? (j['kodokToolCount'] as num).toInt().clamp(0, 50) : 0,
         kodokLowerRef: ss(j['kodokLowerRef']),
         kodokLowerCorner: ss(j['kodokLowerCorner']).isEmpty ? 'br_in' : ss(j['kodokLowerCorner']),
         kodokUpperRef: ss(j['kodokUpperRef']),

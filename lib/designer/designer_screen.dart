@@ -820,6 +820,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
           ]),
           const SizedBox(height: 8),
           wrapFields([
+            TextValueField(key: const ValueKey('kodokTool'), label: 'ابزار ساخت کودوک', value: j.kodokToolCode, width: 160,
+                onChanged: (v) => _changed(() => j.kodokToolCode = v)),
+            NumField(label: 'تعداد حلقه‌های ابزار کودوک (۰ = خودکار)', value: j.kodokToolCount.toDouble(), width: 250, step: 1,
+                onChanged: (v) => _changed(() => j.kodokToolCount = v.round().clamp(0, 50))),
             TextValueField(key: const ValueKey('kodokCode'), label: 'کد تپه وسط کودوک', value: j.kodokCode, width: 160,
                 onChanged: (v) => _changed(() => j.kodokCode = v)),
             SegmentedButton<bool>(

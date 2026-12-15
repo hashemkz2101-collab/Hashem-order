@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hashem_order/designer/asset_library.dart';
 import 'package:hashem_order/designer/design_models.dart';
+import 'package:hashem_order/designer/layout_engine.dart';
 import 'package:hashem_order/designer/snap_engine.dart';
 
 void main() {
@@ -110,5 +112,38 @@ void main() {
     expect(back.kodokUpperRef, 'def');
     expect(back.kodokUpperCorner, 'tr_out');
     expect(back.kodokWrapCount, 2);
+  });
+
+  test('چیدمان: کودوک با ابزار انتخابی ساخته می‌شود و ابزار بعد از مرجع دورش می‌پیچد', () {
+    final engine = LayoutEngine((k, c) => ImageMetrics(1, 1));
+    GarmentDesign make(String toolCode) {
+      final d = GarmentDesign(garmentId: 'g')
+        ..sizes = (SizesStage()
+          ..bodyWidthCm = 60
+          ..bodyLengthCm = 100
+          ..jigWidthCm = 50
+          ..jigLengthCm = 48
+          ..collarWidthCm = 16
+          ..collarLengthCm = 10);
+      d.jig.edgeRows.addAll([for (var i = 0; i < 3; i++) DecorationRow(code: '211', gapMm: 0)]);
+      d.jig.kodokEnabled = true;
+      d.jig.kodokLower = true;
+      d.jig.kodokLowerMm = 60;
+      d.jig.kodokLowerRef = d.jig.edgeRows[1].id; // بعد از ابزار ۲
+      d.jig.kodokWrapCount = 1;
+      d.jig.kodokToolCode = toolCode;
+      return d;
+    }
+
+    final none = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    engine.jig(none, make(''));
+    final withTool = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    engine.jig(withTool, make('777'));
+    // ابزار انتخابی واقعاً نوار تولید می‌کند (۳ حلقهٔ ۱ سانتی در مربع ۶ سانتی، ۴ ضلع، دو نیمه)
+    final built = withTool.bands.where((b) => b.code == '777').length;
+    expect(built, 3 * 4 * 2);
+    expect(none.bands.where((b) => b.code == '777'), isEmpty);
+    // ابزار ۳ دور کودوک می‌پیچد: بیش از ۴ پاره‌نوار در هر نیمه (خم‌ها)
+    expect(withTool.bands.length, greaterThan(none.bands.length));
   });
 }

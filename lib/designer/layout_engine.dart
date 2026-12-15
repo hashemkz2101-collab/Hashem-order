@@ -652,15 +652,33 @@ class LayoutEngine {
 
     final p = specs.map((e) => e.ref).reduce(math.min);
     final q = math.min(specs.map((e) => e.ref).reduce(math.max) + wc, rows.length - 1);
-    final layers = rows.sublist(q + 1);
-    final lt = rowsThickness(layers);
+    final baseLayers = rows.sublist(q + 1);
+    final toolCode = j.kodokToolCode.trim();
+    final toolH = toolCode.isEmpty ? 0.0 : _m(AssetKind.tools, toolCode, 1).heightCm;
+    // لایه‌های داخل کودوک: اگر ابزار کودوک انتخاب شده باشد، حلقه‌های هم‌مرکز همان ابزار (خودکار تا پر شدن
+    // فضای کودوک، با کنار گذاشتن جای تپهٔ وسط)؛ وگرنه ابزارهای باقی‌ماندهٔ کنار زیح.
+    List<DecorationRow> layersFor(double size) {
+      if (toolCode.isEmpty || toolH <= 0.01) return baseLayers;
+      var n = j.kodokToolCount;
+      if (n <= 0) {
+        if (j.kodokAuto && pm != null) {
+          n = 1;
+        } else {
+          final free = pm == null ? size / 2 : (size - math.max(pm.widthCm, pm.heightCm)) / 2;
+          n = math.max(0, (free / toolH + 1e-9).floor());
+        }
+      }
+      n = math.min(n, (size / 2 / toolH + 1e-9).floor());
+      return [for (var i = 0; i < n; i++) DecorationRow(code: toolCode, gapMm: 0)];
+    }
 
     final pieces = <KodokPiece>[];
+    final pieceLayers = <List<DecorationRow>>[];
     final pieceSpec = <int>[];
     for (var i = 0; i < specs.length; i++) {
       final sp = specs[i];
       var size = sp.size;
-      if (j.kodokAuto && pm != null) size = math.max(pm.widthCm, pm.heightCm) + 2 * lt;
+      if (j.kodokAuto && pm != null) size = math.max(pm.widthCm, pm.heightCm) + 2 * rowsThickness(layersFor(size));
       if (size <= 0.2) continue;
       final k = SnapEngine.pieceAt(r, ins[sp.ref], sp.corner, size);
       if (!SnapEngine.fits(k, r)) {
@@ -669,6 +687,7 @@ class LayoutEngine {
       }
       pieces.add(k);
       pieceSpec.add(i);
+      pieceLayers.add(layersFor(size));
     }
     if (pieces.isEmpty) {
       return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false);
@@ -718,7 +737,10 @@ class LayoutEngine {
     }
 
     // لایه‌های داخل کودوک و تپهٔ وسط (با اندازهٔ طبیعی خودش، بدون تغییر مقیاس)
-    for (final k in pieces) {
+    for (var pi = 0; pi < pieces.length; pi++) {
+      final k = pieces[pi];
+      final layers = pieceLayers[pi];
+      final lt = rowsThickness(layers);
       for (final side in [1.0, -1.0]) {
         final cs = side > 0 ? k.corners : [for (final c in k.corners) mir(c)];
         if (layers.isNotEmpty) ringPolygon(out, layers, cs);
@@ -884,6 +906,7 @@ class LayoutEngine {
     r.add((AssetKind.tappe, d.jig.tappe2Code));
     r.add((AssetKind.tools, d.jig.kodokCode));
     r.add((AssetKind.tappe, d.jig.kodokCode));
+    r.add((AssetKind.tools, d.jig.kodokToolCode));
     for (final t in [d.frontTrim, d.backTrim]) {
       rows(t.daman);
       rows(t.rekab.rows);
