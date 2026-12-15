@@ -1,0 +1,114 @@
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hashem_order/designer/design_models.dart';
+import 'package:hashem_order/designer/snap_engine.dart';
+
+void main() {
+  final jig = Rect.fromLTWH(0, 0, 40, 30);
+  const t = ToolInset(1.0, 1.5);
+
+  test('گوشهٔ هندسی ابزار با شناسهٔ پایدار', () {
+    expect(SnapEngine.cornerPoint(jig, t, ToolCorner.brIn), const Offset(38.5, 28.5));
+    expect(SnapEngine.cornerPoint(jig, t, ToolCorner.brOut), const Offset(39, 29));
+    expect(SnapEngine.cornerPoint(jig, t, ToolCorner.trIn), const Offset(38.5, 1.5));
+    expect(ToolCorner.fromId('tr_out', ToolCorner.brIn), ToolCorner.trOut);
+    expect(ToolCorner.fromId('???', ToolCorner.brIn), ToolCorner.brIn);
+  });
+
+  test('کودوک: چهار گوشه و چهار ضلع از لنگر', () {
+    final k = SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 5);
+    expect(k.corner(0), const Offset(38.5, 28.5));
+    expect(k.corner(1), const Offset(33.5, 28.5));
+    expect(k.corner(2), const Offset(33.5, 23.5));
+    expect(k.corner(3), const Offset(38.5, 23.5));
+    expect(SnapEngine.fits(k, jig), isTrue);
+    final m = k.mirroredX(20);
+    expect(m.corner(0), const Offset(1.5, 28.5));
+    expect(m.corner(2), const Offset(6.5, 23.5));
+  });
+
+  List<Offset> basePath(double d) => [
+        Offset(20, 30 - d),
+        Offset(40 - d, 30 - d),
+        Offset(40 - d, d),
+        Offset(25, d),
+      ];
+
+  bool continuous(List<Offset> p) {
+    for (var i = 0; i + 1 < p.length; i++) {
+      final a = p[i], b = p[i + 1];
+      if ((a - b).distance < 1e-9) return false;
+      // فقط پاره‌خط‌های افقی یا عمودی
+      if ((a.dx - b.dx).abs() > 1e-9 && (a.dy - b.dy).abs() > 1e-9) return false;
+    }
+    return true;
+  }
+
+  test('ابزار بعدی دو ضلع آزاد کودوک پایین را دنبال می‌کند و به مسیر اصلی برمی‌گردد', () {
+    final k = SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 5);
+    final r = SnapEngine.wrapPath(basePath(1.5), k);
+    expect(r.snapped, isTrue);
+    expect(r.rejoined, isTrue);
+    expect(r.path.first, const Offset(20, 28.5));
+    expect(r.path.contains(k.corner(2)), isTrue);
+    expect(r.path.contains(k.corner(1)), isTrue);
+    expect(r.path.contains(k.corner(3)), isTrue);
+    expect(continuous(r.path), isTrue);
+    expect(r.path.last, const Offset(25, 1.5));
+  });
+
+  test('کودوک بالا (قرینهٔ عمودی) و گوشهٔ بیرونی', () {
+    final k = SnapEngine.pieceAt(jig, t, ToolCorner.trIn, 5);
+    final r = SnapEngine.wrapPath(basePath(1.5), k);
+    expect(r.snapped, isTrue);
+    expect(r.path.contains(k.corner(2)), isTrue);
+    expect(continuous(r.path), isTrue);
+    expect(r.path.first, const Offset(20, 28.5));
+  });
+
+  test('تغییر اندازه یا ضخامت ابزار مسیر را دوباره محاسبه می‌کند', () {
+    final a = SnapEngine.wrapPath(basePath(1.5), SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 5));
+    final b = SnapEngine.wrapPath(basePath(1.5), SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 8));
+    expect(a.path.contains(const Offset(33.5, 23.5)), isTrue);
+    expect(b.path.contains(const Offset(30.5, 20.5)), isTrue);
+    const t2 = ToolInset(2.0, 3.0);
+    final c = SnapEngine.wrapPath(basePath(3.0), SnapEngine.pieceAt(jig, t2, ToolCorner.brIn, 5));
+    expect(c.path.contains(const Offset(32, 22)), isTrue);
+    expect(continuous(c.path), isTrue);
+  });
+
+  test('ابزار دوم هم‌مرکز بیرون ابزار اول می‌پیچد (بدون فاصله)', () {
+    final k = SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 5);
+    // ابزار بعدی به ضخامت ۱ سانتی: مسیرش یک سانت بیرون‌تر از ضلع‌های آزاد
+    final big = KodokPiece(anchor: k.anchor, u: k.u, v: k.v, size: 6);
+    final r = SnapEngine.wrapPath(basePath(2.5), big);
+    expect(r.rejoined, isTrue);
+    expect(r.path.contains(big.corner(2)), isTrue);
+    expect(continuous(r.path), isTrue);
+  });
+
+  test('مسیری که به کودوک نمی‌رسد بدون تغییر می‌ماند', () {
+    final k = SnapEngine.pieceAt(jig, t, ToolCorner.brIn, 5);
+    final p = [const Offset(0, 5), const Offset(10, 5)];
+    final r = SnapEngine.wrapPath(p, k);
+    expect(r.snapped, isFalse);
+    expect(r.path, p);
+  });
+
+  test('ذخیره و بازکردن: رابطهٔ کودوک در JSON می‌ماند', () {
+    final j = JigConfig()
+      ..kodokEnabled = true
+      ..kodokLowerRef = 'abc'
+      ..kodokLowerCorner = 'br_out'
+      ..kodokUpperRef = 'def'
+      ..kodokUpperCorner = 'tr_out'
+      ..kodokWrapCount = 2;
+    final back = JigConfig.fromJson(j.toJson());
+    expect(back.kodokLowerRef, 'abc');
+    expect(back.kodokLowerCorner, 'br_out');
+    expect(back.kodokUpperRef, 'def');
+    expect(back.kodokUpperCorner, 'tr_out');
+    expect(back.kodokWrapCount, 2);
+  });
+}

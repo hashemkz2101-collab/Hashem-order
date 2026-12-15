@@ -507,6 +507,11 @@ class JigConfig {
     this.kodokAuto = false,
     this.kodokCode = '',
     this.kodokRotated45 = false,
+    this.kodokWrapCount = 1,
+    this.kodokLowerRef = '',
+    this.kodokLowerCorner = 'br_in',
+    this.kodokUpperRef = '',
+    this.kodokUpperCorner = 'tr_in',
     List<DecorationRow>? tahiSideRows,
     List<DecorationRow>? edgeRows,
     this.note = '',
@@ -553,6 +558,15 @@ class JigConfig {
   /// چرخش ۴۵ درجهٔ تپهٔ وسط کودوک
   bool kodokRotated45;
 
+  /// اتصال کودوک به ابزار مرجع: شناسهٔ ردیف ابزار (خالی = خودکار: بنوک دوم، یا ابزار اول) و شناسهٔ گوشهٔ
+  /// هندسی آن (tr_out, tr_in, br_out, br_in). موقعیت کودوک از همین رابطه محاسبه می‌شود.
+  /// تعداد ابزارهای بعد از ابزار مرجع که دور کودوک می‌پیچند؛ ابزارهای بعدتر لایهٔ داخل کودوک‌اند
+  int kodokWrapCount;
+  String kodokLowerRef;
+  String kodokLowerCorner;
+  String kodokUpperRef;
+  String kodokUpperCorner;
+
   /// ابزارهای کنار تویی (از اول آستین)
   final List<DecorationRow> tahiSideRows;
 
@@ -580,6 +594,11 @@ class JigConfig {
         'kodokAuto': kodokAuto,
         'kodokCode': kodokCode,
         'kodokRotated45': kodokRotated45,
+        'kodokWrapCount': kodokWrapCount,
+        'kodokLowerRef': kodokLowerRef,
+        'kodokLowerCorner': kodokLowerCorner,
+        'kodokUpperRef': kodokUpperRef,
+        'kodokUpperCorner': kodokUpperCorner,
         'tahiSideRows': tahiSideRows.map((e) => e.toJson()).toList(),
         'edgeRows': edgeRows.map((e) => e.toJson()).toList(),
         'note': note,
@@ -605,6 +624,11 @@ class JigConfig {
         kodokAuto: bb(j['kodokAuto']),
         kodokCode: ss(j['kodokCode']),
         kodokRotated45: bb(j['kodokRotated45']),
+        kodokWrapCount: (j['kodokWrapCount'] is num) ? (j['kodokWrapCount'] as num).toInt().clamp(1, 20) : 1,
+        kodokLowerRef: ss(j['kodokLowerRef']),
+        kodokLowerCorner: ss(j['kodokLowerCorner']).isEmpty ? 'br_in' : ss(j['kodokLowerCorner']),
+        kodokUpperRef: ss(j['kodokUpperRef']),
+        kodokUpperCorner: ss(j['kodokUpperCorner']).isEmpty ? 'tr_in' : ss(j['kodokUpperCorner']),
         tahiSideRows: DecorationRow.listFrom(j['tahiSideRows']),
         edgeRows: DecorationRow.listFrom(j['edgeRows']),
         note: ss(j['note']),

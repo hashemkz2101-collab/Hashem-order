@@ -12,6 +12,7 @@ import 'asset_library.dart';
 import 'design_models.dart';
 import 'designer_logic.dart';
 import 'layout_engine.dart';
+import 'snap_engine.dart';
 import 'layout_painter.dart';
 import 'model_catalog.dart';
 import 'model_preset_dialog.dart';
@@ -830,8 +831,46 @@ class _DesignerScreenState extends State<DesignerScreen> {
               onSelectionChanged: (v) => _changed(() => j.kodokRotated45 = v.first),
             ),
           ]),
+          const SizedBox(height: 8),
+          Builder(builder: (context) {
+            final rows = [for (final e in j.edgeRows) if (e.enabled) e];
+            String refLabel(int i) => 'ابزار ${i + 1}${rows[i].code.trim().isEmpty ? '' : ' (${rows[i].code})'}';
+            Widget pick(String title, String refId, String cornerId, void Function(String, String) set) {
+              final sel = rows.any((e) => e.id == refId) ? refId : (rows.isEmpty ? null : rows.first.id);
+              return Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(title),
+                DropdownButton<String>(
+                  value: sel,
+                  hint: const Text('ابزار مرجع'),
+                  items: [for (var i = 0; i < rows.length; i++) DropdownMenuItem(value: rows[i].id, child: Text(refLabel(i)))],
+                  onChanged: (v) => _changed(() => set(v ?? '', cornerId)),
+                ),
+                DropdownButton<String>(
+                  value: ToolCorner.fromId(cornerId, ToolCorner.brIn).id,
+                  items: [for (final c in ToolCorner.values) DropdownMenuItem(value: c.id, child: Text(c.label))],
+                  onChanged: (v) => _changed(() => set(sel ?? '', v ?? cornerId)),
+                ),
+              ]);
+            }
+
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (j.kodokLower)
+                pick('کودوک پایین بعد از:', j.kodokLowerRef, j.kodokLowerCorner, (r, c) {
+                  j.kodokLowerRef = r;
+                  j.kodokLowerCorner = c;
+                }),
+              if (j.kodokUpper)
+                pick('کودوک بالا بعد از:', j.kodokUpperRef, j.kodokUpperCorner, (r, c) {
+                  j.kodokUpperRef = r;
+                  j.kodokUpperCorner = c;
+                }),
+              const SizedBox(height: 6),
+              NumField(label: 'تعداد ابزارهای دورپیچ کودوک', value: j.kodokWrapCount.toDouble(), width: 200, step: 1,
+                  onChanged: (v) => _changed(() => j.kodokWrapCount = v.round().clamp(1, 20))),
+            ]);
+          }),
           const SizedBox(height: 6),
-          const Text('لایه‌های دور کودوک از ابزارهای کنار زیح ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک است.',
+          const Text('کودوک دقیقاً روی گوشهٔ هندسی انتخاب‌شدهٔ ابزار مرجع می‌نشیند و با تغییر اندازه یا ضخامت ابزارها خودکار جابه‌جا می‌شود؛ ابزارهای بعدی دو ضلع آزاد آن را دنبال می‌کنند و به ابزار قرینه برمی‌گردند. ابزارهای باقی‌مانده لایه‌های داخل کودوک‌اند.\nلایه‌های دور کودوک از ابزارهای کنار زیح ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک است.',
               style: TextStyle(color: Colors.black54, fontSize: 12)),
         ],
       ],
