@@ -693,15 +693,52 @@ class LayoutEngine {
       return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false);
     }
 
+    Offset mir(Offset o) => Offset(2 * cx - o.dx, o.dy);
+
+    // ابزار مرجعِ کودوک پایین (که کودوک روی گوشهٔ داخلی‌اش نشسته): از ابزار قبلی حلقه‌ای دور جیگ است ولی
+    // مسیرش دور کودوک «بسته» می‌شود: پس از خم پایین-راست تا گوشهٔ پایین-چپ کودوک می‌رود و همان‌جا قطع می‌شود،
+    // از آنجا ضلع چپ کودوک را بالا می‌رود، در انتهای ضلع چپ ۹۰ درجه به راست می‌پیچد و تا انتهای ضلع بالا
+    // می‌رود و تمام می‌شود. مسیر از همان ابزار ساخته می‌شود (نه خط جدا) و با اندازهٔ کودوک دوباره محاسبه می‌شود.
+    var detour = -1;
+    for (var m = 0; m < pieces.length; m++) {
+      final sp = specs[pieceSpec[m]];
+      if (sp.lower &&
+          sp.ref == p &&
+          sp.corner == ToolCorner.brIn &&
+          rows[p].code.trim().isNotEmpty &&
+          !specs.any((e) => !e.lower && e.ref == p)) {
+        detour = m;
+      }
+    }
+
     // ابزارهای تا ابزار مرجع: حلقهٔ معمولی
-    ringPolygon(out, rows.sublist(0, p + 1), outline, openEdges: {1, 2, 3});
+    ringPolygon(out, rows.sublist(0, detour >= 0 ? p : p + 1), outline, openEdges: {1, 2, 3});
+    var detourExtra = 0.0;
+    if (detour >= 0) {
+      final k = pieces[detour];
+      final inner = ins[p].inner;
+      // مسیر در جهت «از کنار یقه، پایین ضلع راست، خم پایین، ...» و ابزار سمت چپِ حرکت (بیرونِ کودوک) قرار می‌گیرد؛
+      // مسیر روی لبهٔ داخلی ابزار است و فاصلهٔ ردیف صفر می‌شود (لبهٔ ابزار دقیقاً روی لبهٔ کودوک)
+      final path = <Offset>[
+        Offset(cx + nOuter, r.top + inner),
+        Offset(r.right - inner, r.top + inner),
+        k.corner(0),
+        k.corner(1),
+        k.corner(2),
+        k.corner(3),
+      ];
+      final loopRow = rows[p].clone(keepId: true)..gapMm = 0;
+      ringPolyline(out, [loopRow], path);
+      ringPolyline(out, [loopRow], [for (final o in path.reversed) mir(o)]);
+      // ابزارهای بعدی نباید روی مسیر تازه بیفتند: اگر فاصلهٔ ابزار بعدی از کودوک کمتر از ضخامت حلقه باشد، همان‌قدر بیرون‌تر می‌روند
+      final nextGap = p + 1 < rows.length ? rows[p + 1].gapMm / 10 : 0.0;
+      detourExtra = math.max(0.0, rowHeight(rows[p]) - nextGap);
+    }
 
     double anchorInset(int specIdx) {
       final sp = specs[specIdx];
       return sp.corner.outer ? ins[sp.ref].outer : ins[sp.ref].inner;
     }
-
-    Offset mir(Offset o) => Offset(2 * cx - o.dx, o.dy);
     // گروه‌بندی ردیف‌های متوالی که کودوک‌های یکسانی را دور می‌زنند
     var a = p + 1;
     while (a <= q) {
@@ -727,7 +764,7 @@ class LayoutEngine {
               anchor: pieces[m].anchor,
               u: pieces[m].u,
               v: pieces[m].v,
-              size: math.max(0.05, pieces[m].size + dBefore - anchorInset(pieceSpec[m])))
+              size: math.max(0.05, pieces[m].size + dBefore - anchorInset(pieceSpec[m]) + (m == detour ? detourExtra : 0)))
       ];
       final path = SnapEngine.wrapAll(base, grown);
       final slice = rows.sublist(a, b + 1);

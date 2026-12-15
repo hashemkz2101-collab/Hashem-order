@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -145,5 +146,42 @@ void main() {
     expect(none.bands.where((b) => b.code == '777'), isEmpty);
     // ابزار ۳ دور کودوک می‌پیچد: بیش از ۴ پاره‌نوار در هر نیمه (خم‌ها)
     expect(withTool.bands.length, greaterThan(none.bands.length));
+  });
+
+  test('ابزار ۲ (مرجع کودوک پایین) دور ضلع چپ و بالای کودوک می‌پیچد و در گوشهٔ پایین‌چپ قطع می‌شود', () {
+    final engine = LayoutEngine((k, c) => ImageMetrics(1, 1));
+    final d = GarmentDesign(garmentId: 'g')
+      ..sizes = (SizesStage()
+        ..bodyWidthCm = 60
+        ..bodyLengthCm = 100
+        ..jigWidthCm = 50
+        ..jigLengthCm = 48
+        ..collarWidthCm = 16
+        ..collarLengthCm = 10);
+    d.jig.edgeRows.addAll([for (var i = 0; i < 3; i++) DecorationRow(code: '211', gapMm: 0)]);
+    d.jig.kodokEnabled = true;
+    d.jig.kodokLower = true;
+    d.jig.kodokLowerMm = 60;
+    d.jig.kodokLowerRef = d.jig.edgeRows[1].id;
+    d.jig.kodokWrapCount = 1;
+    final out = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    engine.jig(out, d);
+
+    final r = engine.jigRect(d.sizes);
+    // ابزار ۲: ضخامت ۱، لبهٔ داخلی ۲ سانتی؛ کودوک روی گوشهٔ داخلی (۲ از لبه‌ها) و ضلع ۶
+    final right = r.right - 2, bottom = r.bottom - 2;
+    final bands = out.bands.where((b) => b.tag == d.jig.edgeRows[1].id).toList();
+    final rightHalf = bands.where((b) => b.a.dx > 30 && b.b.dx > 30).toList();
+    // هر نیمه: بالا، ضلع راست، پایین (زیر کودوک)، چپ و بالای کودوک = ۵ پاره‌نوار؛ دو نیمه ۱۰ تا
+    expect(bands.length, 10);
+    bool near(double a, double b) => (a - b).abs() < 1e-6;
+    // پاره‌نوار پایین کودوک تا گوشهٔ پایین-چپ کودوک (x = right - 6) می‌رود و جلوتر نمی‌رود
+    final minX = rightHalf.where((b) => near(b.a.dy, bottom) && near(b.b.dy, bottom)).map((b) => math.min(b.a.dx, b.b.dx)).reduce(math.min);
+    expect(minX, lessThan(right - 6 + 1.0));
+    expect(minX, greaterThan(right - 6 - 1.5));
+    // ضلع چپ کودوک: پاره‌نوار عمودی روی x = right - 6
+    expect(rightHalf.any((b) => near(b.a.dx, right - 6) && near(b.b.dx, right - 6)), isTrue);
+    // ضلع بالای کودوک: افقی روی y = bottom - 6
+    expect(rightHalf.any((b) => near(b.a.dy, bottom - 6) && near(b.b.dy, bottom - 6)), isTrue);
   });
 }
