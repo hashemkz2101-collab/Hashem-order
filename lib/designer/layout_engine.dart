@@ -527,7 +527,7 @@ class LayoutEngine {
     // کودوک: ابزار بیرونی (ابزار آخر آستین) قاب مربع کودوک و ردیف بیرونی جیگ است؛ ابزارهای داخل‌تر
     // دور کودوک (بالا و کنار داخلی) می‌پیچند. لایه‌های داخل کودوک: ابزارهای بعد از بنوک دوم.
     final enabledEdge = [for (final r in j.edgeRows) if (r.enabled) r];
-    final kodokOn = j.kodokEnabled && (j.kodokLower || j.kodokUpper) && enabledEdge.isNotEmpty;
+    final kodokOn = j.kodokEnabled && (j.kodokLower || j.kodokUpper) && enabledEdge.length >= 3;
     final double te;
     var tOuter = 0.0;
     if (kodokOn) {
@@ -621,106 +621,117 @@ class LayoutEngine {
       }
     }
   }
-
   /// کودوک‌های یک نیمهٔ زیح (راست: side=+1، چپ: side=-1).
-  /// مربع کودوک در گوشهٔ بیرونی جیگ می‌نشیند (پایین یا بالا) و به لبه‌ها چسبیده است.
-  /// لایه‌های مربع از بیرون به مرکز: ابزارهای بعد از بنوک دوم (اولین ابزار متغیر کنار زیح به بعد حساب
-  /// نمی‌شود)، و وسطش تپهٔ کودوک با اندازهٔ ثابت. ابزار بیرونی (E[0]) هم قاب کودوک است و هم ردیف
-  /// بیرونی جیگ. ابزارهای داخل‌تر از ردیف بیرونی با چند خم دور کودوک (بالا و کنار داخلی) می‌چرخند.
+  /// ترتیب ابزارها در edgeRows: ابزار اول = قاب بیرونی، ابزار دوم = بنوک،
+  /// ابزار سوم به بعد = مسیر/قاب‌های مربعی تو‌در‌تو کودوک.
   List<Rect> _kodok(CanvasLayout out, GarmentDesign d, List<DecorationRow> edge, double tOuter, double side,
       double cx, double nOuter, Rect r) {
     final j = d.jig;
-    final b2 = edge.indexWhere((e) => !e.fixed && !e.isCap);
-    final layers = edge.sublist(0, b2 < 0 ? edge.length : b2);
-    final hs = [for (final l in layers) rowHeight(l)];
-    // تپهٔ وسط کودوک فقط با «کد تپه وسط کودوک» ساخته می‌شود (بدون جایگزینی با تپهٔ اصلی)
+    if (edge.length < 3) return const <Rect>[];
+
+    // ابزار دوم همان ردیف متغیر آستین است؛ اگر ردیف متغیر مشخص نشده باشد،
+    // ترتیب سه ابزار اول به‌عنوان پیش‌فرض استفاده می‌شود.
+    final variableIndex = edge.indexWhere((e) => !e.fixed && !e.isCap);
+    final tool2Index = variableIndex >= 1 ? variableIndex : 1;
+    final tool3Index = tool2Index + 1;
+    if (tool3Index >= edge.length) return const <Rect>[];
+
+    final tool2 = edge[tool2Index];
+    final kodokRows = edge.sublist(tool3Index);
+    final tool2Thickness = rowsThickness([tool2]);
+    final kodokThickness = rowsThickness(kodokRows);
     final code = j.kodokCode.trim();
     final pm = code.isEmpty ? null : _m(kindOfCode(code), code, 3);
 
+    double mx(double x) => side > 0 ? x : 2 * cx - x;
+    Offset mirrorPoint(Offset p) => Offset(mx(p.dx), p.dy);
+
     double sizeOf(bool upper) {
-      var sz = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
-      if (j.kodokAuto && pm != null) sz = math.max(pm.widthCm, pm.heightCm) + 2 * hs.fold(0.0, (a, b) => a + b);
-      return sz;
-    }
-
-    double mx(double x) => side > 0 ? x : 2 * cx - x; // آینه برای نیمهٔ چپ
-    final xe = r.right - tOuter; // لبهٔ داخلی ردیف بیرونی
-    final yg = r.top + tOuter;
-    final su = sizeOf(true), sl = sizeOf(false);
-    final startX = cx + nOuter;
-    final upper = j.kodokUpper && su > 0.2 && r.right - su > startX + 0.5;
-    final lower = j.kodokLower && sl > 0.2;
-    final kUp = Rect.fromLTRB(r.right - su, r.top, r.right, r.top + su);
-    final kLow = Rect.fromLTRB(r.right - sl, r.bottom - sl, r.right, r.bottom);
-
-    // مسیر ابزارهای داخل‌تر (رشد نوار به راست حرکت)
-    final pts = <Offset>[];
-    if (lower && !upper) {
-      // ابزار دوم برای کودوک پایین: از بالا در امتداد ضلع راست پایین می‌آید،
-      // سپس از زیر مربع به چپ، از ضلع چپ به بالا و از بالای مربع به راست می‌رود.
-      // دو سر مسیر روی ضلع راست جدا هستند و به یکدیگر وصل نمی‌شوند.
-      pts.addAll([
-        Offset(r.right, r.top),
-        Offset(r.right, kLow.bottom),
-        Offset(kLow.left, kLow.bottom),
-        Offset(kLow.left, kLow.top),
-        Offset(r.right, kLow.top),
-      ]);
-    } else {
-      pts.add(Offset(startX, yg));
-      if (upper) {
-        pts.addAll([Offset(kUp.left, yg), Offset(kUp.left, kUp.bottom), Offset(xe, kUp.bottom)]);
-      } else {
-        pts.add(Offset(xe, yg));
+      var size = (upper ? j.kodokUpperMm : j.kodokLowerMm) / 10;
+      if (j.kodokAuto && pm != null) {
+        size = math.max(pm.widthCm, pm.heightCm) + 2 * kodokThickness;
       }
-      if (lower) {
-        pts.addAll([Offset(xe, kLow.top), Offset(kLow.left, kLow.top), Offset(kLow.left, r.bottom)]);
-      } else {
-        pts.addAll([Offset(xe, r.bottom - tOuter), Offset(cx, r.bottom - tOuter)]);
-      }
-    }
-    final clean = <Offset>[];
-    for (final p in pts) {
-      if (clean.isEmpty || (p - clean.last).distance > 1e-6) clean.add(p);
-    }
-    final wrap = edge.sublist(1);
-    if (wrap.isNotEmpty && clean.length > 1) {
-      var path = [for (final p in clean) Offset(mx(p.dx), p.dy)];
-      if (side > 0) path = path.reversed.toList();
-      ringPolyline(out, wrap, path);
+      return size;
     }
 
     final result = <Rect>[];
-    for (final k0 in [if (upper) kUp, if (lower) kLow]) {
-      final k = side > 0 ? k0 : Rect.fromLTRB(mx(k0.right), k0.top, mx(k0.left), k0.bottom);
-      result.add(k);
-      // لایه‌های داخل مربع: از بیرون به مرکز، تا جایی که فضا باشد
-      final rows = <DecorationRow>[];
-      var used = 0.0;
-      for (var i = 0; i < layers.length; i++) {
-        if (2 * (used + hs[i]) > k.width - 0.2) break;
-        used += hs[i];
-        rows.add(layers[i].clone()..gapMm = i == 0 ? 0 : layers[i].gapMm);
-        // gap بین لایه‌ها هم جزو ضخامت است
-        used += layers[i].gapMm / 10 * (i == 0 ? 0 : 1);
+    final positions = <({Rect rect, bool upper})>[
+      if (j.kodokUpper && sizeOf(true) > 0.2)
+        (rect: Rect.fromLTWH(
+          r.right - tOuter - tool2Thickness - kodokThickness - sizeOf(true),
+          r.top + tOuter + tool2Thickness + kodokThickness,
+          sizeOf(true), sizeOf(true)), upper: true),
+      if (j.kodokLower && sizeOf(false) > 0.2)
+        (rect: Rect.fromLTWH(
+          r.right - tOuter - tool2Thickness - kodokThickness - sizeOf(false),
+          r.bottom - tOuter - tool2Thickness - kodokThickness - sizeOf(false),
+          sizeOf(false), sizeOf(false)), upper: false),
+    ];
+
+    for (final item in positions) {
+      final k = item.rect;
+      final upper = item.upper;
+      if (k.left <= r.left || k.top <= r.top || k.right >= r.right || k.bottom >= r.bottom) {
+        out.warnings.add('اندازهٔ کودوک با فضای باقی‌ماندهٔ زیح سازگار نیست؛ اندازهٔ کودوک یا تعداد ابزارها را کم کنید.');
+        continue;
       }
-      if (rows.isNotEmpty) {
-        ringPolygon(out, rows, [k.topLeft, k.topRight, k.bottomRight, k.bottomLeft]);
+
+      // ابزار دوم (بنوک): مسیر باز D شکل پیرامون کودوک؛ چهار ضلع مسیر دارد
+      // اما ضلع راست بسته نمی‌شود و دو سر مسیر جدا باقی می‌مانند.
+      final dRect = k.inflate(tool2Thickness + kodokThickness);
+      var tool2Path = <Offset>[
+        Offset(dRect.right, r.top + tOuter),
+        Offset(dRect.right, dRect.bottom),
+        Offset(dRect.left, dRect.bottom),
+        Offset(dRect.left, dRect.top),
+        Offset(dRect.right, dRect.top),
+      ];
+      // ابزار سوم: از بالا پایین می‌آید و در بالای کودوک به سمت چپ می‌پیچد.
+      final lRect = k.inflate(kodokThickness);
+      var tool3Path = <Offset>[
+        Offset(lRect.right, r.top + tOuter + tool2Thickness),
+        Offset(lRect.right, lRect.top),
+        Offset(lRect.left, lRect.top),
+      ];
+
+      if (upper) {
+        Offset flipY(Offset p) => Offset(p.dx, r.top + r.bottom - p.dy);
+        tool2Path = tool2Path.map(flipY).toList().reversed.toList();
+        tool3Path = tool3Path.map(flipY).toList().reversed.toList();
       }
-      final inside = k.deflate(used);
-      if (pm == null || inside.width <= 0.05 || inside.height <= 0.05) continue;
-      // تپهٔ وسط با اندازهٔ ثابت خودش (تغییر اندازهٔ کودوک آن را تغییر نمی‌دهد)
-      out.sprites.add(Sprite(
-        kind: kindOfCode(code),
-        code: code,
-        rect: Rect.fromCenter(center: inside.center, width: pm.widthCm, height: pm.heightCm),
-        tag: 'jigKodok',
-        clip: Path()..addRect(inside),
-        angle: j.kodokRotated45 ? math.pi / 4 : 0,
-      ));
+      if (side < 0) {
+        tool2Path = tool2Path.map(mirrorPoint).toList().reversed.toList();
+        tool3Path = tool3Path.map(mirrorPoint).toList().reversed.toList();
+      }
+      ringPolyline(out, [tool2], tool2Path);
+      ringPolyline(out, [edge[tool3Index]], tool3Path);
+
+      final mirroredRect = side > 0
+          ? k
+          : Rect.fromLTRB(mx(k.right), k.top, mx(k.left), k.bottom);
+      result.add(mirroredRect);
+
+      // کدوک صورتی با کد ابزار سوم و ابزارهای ثابت بعد از آن ساخته می‌شود:
+      // هر ردیف یک قاب مربعی داخل قاب قبلی است؛ هیچ چیدمان پراکنده‌ای وجود ندارد.
+      ringPolygon(out, kodokRows,
+          [mirroredRect.topLeft, mirroredRect.topRight, mirroredRect.bottomRight, mirroredRect.bottomLeft]);
+
+      // کد تپهٔ وسط کودوک در صورت تعیین‌شدن، فقط در فضای باقی‌مانده قرار می‌گیرد.
+      final inside = mirroredRect.deflate(kodokThickness);
+      if (pm != null && inside.width > 0.05 && inside.height > 0.05) {
+        out.sprites.add(Sprite(
+          kind: kindOfCode(code),
+          code: code,
+          rect: Rect.fromCenter(center: inside.center, width: pm.widthCm, height: pm.heightCm),
+          tag: 'jigKodok',
+          clip: Path()..addRect(inside),
+          angle: j.kodokRotated45 ? math.pi / 4 : 0,
+        ));
+      }
     }
     return result;
   }
+
 
   /// شکل واقعی یک نوار (ذوزنقهٔ گوشه‌دار + زمینهٔ سفید فاصله) در مختصات بوم
   Path _bandShape(Band b) {
