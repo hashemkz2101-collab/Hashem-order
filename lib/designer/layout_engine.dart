@@ -686,25 +686,39 @@ class LayoutEngine {
         Offset(dRect.left, dRect.top),
         Offset(dRect.right, dRect.top),
       ];
-      // ابزار سوم: از بالا پایین می‌آید و در بالای کودوک به سمت چپ می‌پیچد.
+      // ابزار سوم (قرمز): در سمت بیرونیِ چپِ کودوک قرار می‌گیرد؛
+      // مسیر قبلی آن را به ابتدای/سمت راست زیح می‌برد و با محل واقعی هم‌راستا نبود.
       final lRect = k.inflate(kodokThickness);
+      final tool3Thickness = rowsThickness([edge[tool3Index]]);
       var tool3Path = <Offset>[
-        Offset(lRect.right, r.top + tOuter + tool2Thickness),
-        Offset(lRect.right, lRect.top),
-        Offset(lRect.left, lRect.top),
+        Offset(lRect.left - tool3Thickness, r.top + tOuter + tool2Thickness),
+        Offset(lRect.left - tool3Thickness, lRect.bottom),
+      ];
+
+      // ابزار چهارم (آبی): از بالای زیح تا پایین، در فاصلهٔ بین ابزار سوم و قاب کودوک.
+      // ابزار دوم/بنوک و مسیر زرد آن عمداً بدون تغییر باقی می‌ماند.
+      final tool4Index = tool3Index + 1;
+      final hasTool4 = tool4Index < edge.length;
+      final tool4Thickness = hasTool4 ? rowsThickness([edge[tool4Index]]) : 0.0;
+      var tool4Path = <Offset>[
+        Offset(k.left - tool4Thickness, r.top + tOuter + tool2Thickness),
+        Offset(k.left - tool4Thickness, k.bottom),
       ];
 
       if (upper) {
         Offset flipY(Offset p) => Offset(p.dx, r.top + r.bottom - p.dy);
         tool2Path = tool2Path.map(flipY).toList().reversed.toList();
         tool3Path = tool3Path.map(flipY).toList().reversed.toList();
+        tool4Path = tool4Path.map(flipY).toList().reversed.toList();
       }
       if (side < 0) {
         tool2Path = tool2Path.map(mirrorPoint).toList().reversed.toList();
         tool3Path = tool3Path.map(mirrorPoint).toList().reversed.toList();
+        tool4Path = tool4Path.map(mirrorPoint).toList().reversed.toList();
       }
       ringPolyline(out, [tool2], tool2Path);
       ringPolyline(out, [edge[tool3Index]], tool3Path);
+      if (hasTool4) ringPolyline(out, [edge[tool4Index]], tool4Path);
 
       final mirroredRect = side > 0
           ? k
