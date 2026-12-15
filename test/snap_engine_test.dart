@@ -225,7 +225,7 @@ void main() {
     expect(b0.any((b) => near(b.a.dy, top + 6) && near(b.b.dy, top + 6)), isTrue);
     expect(b0.any((b) => near(b.a.dx, right - 6) && near(b.b.dx, right - 6)), isTrue);
     // فاصلهٔ ۲ سانتی‌متر: همان ضلع‌ها ۲ سانتی‌متر دورتر از کودوک (به سمت داخل زیح) می‌روند
-    expect(b1.any((b) => near(b.a.dy, top + 6 + 2) && near(b.b.dy, top + 6 + 2)), isTrue);
-    expect(b1.any((b) => near(b.a.dx, right - 6 - 2) && near(b.b.dx, right - 6 - 2)), isTrue);
+    expect(b1.any((b) => near(b.a.dy, top + 6 + 4) && near(b.b.dy, top + 6 + 4)), isTrue);
+    expect(b1.any((b) => near(b.a.dx, right - 6 - 4) && near(b.b.dx, right - 6 - 4)), isTrue);
   });
 }

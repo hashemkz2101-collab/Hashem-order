@@ -727,11 +727,11 @@ class LayoutEngine {
 
     // ابزارهای تا ابزار مرجع: حلقهٔ معمولی
     ringPolygon(out, rows.sublist(0, detours.isNotEmpty ? p : p + 1), outline, openEdges: {1, 2, 3});
-    // مربعی که ابزار مرجع دورش می‌پیچد: همان کودوک ولی به‌اندازهٔ فاصلهٔ کودوک از ابزار بزرگ‌تر (از گوشهٔ بدون فاصله)
+    // مربعی که ابزار مرجع دورش می‌پیچد: کودوک با فاصلهٔ g از هر چهار ضلع (از گوشهٔ بدون فاصله، اندازه + ۲g)
     KodokPiece loopOf(int m) {
       final k = pieces[m];
       final g = pieceGap[m];
-      return KodokPiece(anchor: k.anchor - k.u * g - k.v * g, u: k.u, v: k.v, size: k.size + g);
+      return KodokPiece(anchor: k.anchor - k.u * g - k.v * g, u: k.u, v: k.v, size: k.size + 2 * g);
     }
 
     if (detours.isNotEmpty) {
