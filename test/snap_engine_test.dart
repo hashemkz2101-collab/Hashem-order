@@ -184,4 +184,48 @@ void main() {
     // ضلع بالای کودوک: افقی روی y = bottom - 6
     expect(rightHalf.any((b) => near(b.a.dy, bottom - 6) && near(b.b.dy, bottom - 6)), isTrue);
   });
+
+  test('کودوک بالا قرینهٔ کودوک پایین است و فاصلهٔ ابزار بعدی در کودوک اعمال می‌شود', () {
+    final engine = LayoutEngine((k, c) => ImageMetrics(1, 1));
+    GarmentDesign make({required double gapMm, required bool upper}) {
+      final d = GarmentDesign(garmentId: 'g')
+        ..sizes = (SizesStage()
+          ..bodyWidthCm = 60
+          ..bodyLengthCm = 100
+          ..jigWidthCm = 50
+          ..jigLengthCm = 48
+          ..collarWidthCm = 16
+          ..collarLengthCm = 10);
+      d.jig.edgeRows.addAll([for (var i = 0; i < 3; i++) DecorationRow(code: '211', gapMm: i == 2 ? gapMm : 0)]);
+      d.jig.kodokEnabled = true;
+      d.jig.kodokLower = true;
+      d.jig.kodokLowerMm = 60;
+      d.jig.kodokLowerRef = d.jig.edgeRows[1].id;
+      d.jig.kodokUpper = upper;
+      d.jig.kodokUpperMm = 60;
+      d.jig.kodokUpperRef = d.jig.edgeRows[1].id;
+      d.jig.kodokWrapCount = 1;
+      return d;
+    }
+
+    bool near(double a, double b) => (a - b).abs() < 1e-6;
+    // فاصله ۲ میلی‌متر: ضلع چپ کودوک حلقه (ابزار ۲) به‌اندازهٔ فاصله به سمت داخل کودوک می‌رود، پس کودوک کوچک‌تر نمی‌شود؛ حلقه بزرگ‌تر می‌شود
+    final out0 = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    final d0 = make(gapMm: 0, upper: true);
+    engine.jig(out0, d0);
+    final out1 = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    final d1 = make(gapMm: 20, upper: true);
+    engine.jig(out1, d1);
+    final r = engine.jigRect(d0.sizes);
+    final right = r.right - 2, top = r.top + 2;
+    final b0 = out0.bands.where((b) => b.tag == d0.jig.edgeRows[1].id).toList();
+    final b1 = out1.bands.where((b) => b.tag == d1.jig.edgeRows[1].id).toList();
+    expect(b0.length, b1.length);
+    // کودوک بالا: پاره‌نوار افقی روی y = top + 6 و عمودی روی x = right - 6 (فاصلهٔ صفر)
+    expect(b0.any((b) => near(b.a.dy, top + 6) && near(b.b.dy, top + 6)), isTrue);
+    expect(b0.any((b) => near(b.a.dx, right - 6) && near(b.b.dx, right - 6)), isTrue);
+    // فاصلهٔ ۲ سانتی‌متر: همان ضلع‌ها ۲ سانتی‌متر دورتر از کودوک (به سمت داخل زیح) می‌روند
+    expect(b1.any((b) => near(b.a.dy, top + 6 + 2) && near(b.b.dy, top + 6 + 2)), isTrue);
+    expect(b1.any((b) => near(b.a.dx, right - 6 - 2) && near(b.b.dx, right - 6 - 2)), isTrue);
+  });
 }

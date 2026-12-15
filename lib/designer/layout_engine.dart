@@ -675,17 +675,21 @@ class LayoutEngine {
     final pieces = <KodokPiece>[];
     final pieceLayers = <List<DecorationRow>>[];
     final pieceSpec = <int>[];
+    final pieceGap = <double>[];
     for (var i = 0; i < specs.length; i++) {
       final sp = specs[i];
       var size = sp.size;
       if (j.kodokAuto && pm != null) size = math.max(pm.widthCm, pm.heightCm) + 2 * rowsThickness(layersFor(size));
       if (size <= 0.2) continue;
-      final k = SnapEngine.pieceAt(r, ins[sp.ref], sp.corner, size);
+      // کودوک مثل ابزار بعدی از ابزار مرجع فاصله می‌گیرد: همان فاصله‌ای که برای ابزار بعد از مرجع تنظیم شده
+      final g = !sp.corner.outer && sp.ref + 1 < rows.length ? math.max(0.0, rows[sp.ref + 1].gapMm / 10) : 0.0;
+      final k = SnapEngine.pieceAt(r, ToolInset(ins[sp.ref].outer, ins[sp.ref].inner + g), sp.corner, size);
       if (!SnapEngine.fits(k, r)) {
         out.warnings.add('اندازهٔ کودوک با فضای باقی‌ماندهٔ زیح سازگار نیست؛ اندازهٔ کودوک یا تعداد ابزارها را کم کنید.');
         continue;
       }
       pieces.add(k);
+      pieceGap.add(g);
       pieceSpec.add(i);
       pieceLayers.add(layersFor(size));
     }
@@ -699,40 +703,56 @@ class LayoutEngine {
     // مسیرش دور کودوک «بسته» می‌شود: پس از خم پایین-راست تا گوشهٔ پایین-چپ کودوک می‌رود و همان‌جا قطع می‌شود،
     // از آنجا ضلع چپ کودوک را بالا می‌رود، در انتهای ضلع چپ ۹۰ درجه به راست می‌پیچد و تا انتهای ضلع بالا
     // می‌رود و تمام می‌شود. مسیر از همان ابزار ساخته می‌شود (نه خط جدا) و با اندازهٔ کودوک دوباره محاسبه می‌شود.
-    var detour = -1;
-    for (var m = 0; m < pieces.length; m++) {
+    // ابزار مرجع کودوک پایین (گوشهٔ داخلی پایین-راست) و کودوک بالا (گوشهٔ داخلی بالا-راست) هر دو این حلقه را دارند؛
+    // کودوک بالا قرینهٔ عمودیِ همان مدل است.
+    final onRef = [for (var m = 0; m < pieces.length; m++) if (specs[pieceSpec[m]].ref == p) m];
+    var detourL = -1, detourU = -1;
+    var detourOk = rows[p].code.trim().isNotEmpty && onRef.isNotEmpty;
+    for (final m in onRef) {
       final sp = specs[pieceSpec[m]];
-      if (sp.lower &&
-          sp.ref == p &&
-          sp.corner == ToolCorner.brIn &&
-          rows[p].code.trim().isNotEmpty &&
-          !specs.any((e) => !e.lower && e.ref == p)) {
-        detour = m;
+      if (sp.lower && sp.corner == ToolCorner.brIn) {
+        detourL = m;
+      } else if (!sp.lower && sp.corner == ToolCorner.trIn) {
+        detourU = m;
+      } else {
+        detourOk = false;
       }
     }
+    if (!detourOk) {
+      detourL = -1;
+      detourU = -1;
+    }
+    final detours = {if (detourL >= 0) detourL, if (detourU >= 0) detourU};
+    final loopT = rowHeight(rows[p]);
 
     // ابزارهای تا ابزار مرجع: حلقهٔ معمولی
-    ringPolygon(out, rows.sublist(0, detour >= 0 ? p : p + 1), outline, openEdges: {1, 2, 3});
-    var detourExtra = 0.0;
-    if (detour >= 0) {
-      final k = pieces[detour];
+    ringPolygon(out, rows.sublist(0, detours.isNotEmpty ? p : p + 1), outline, openEdges: {1, 2, 3});
+    // مربعی که ابزار مرجع دورش می‌پیچد: همان کودوک ولی به‌اندازهٔ فاصلهٔ کودوک از ابزار بزرگ‌تر (از گوشهٔ بدون فاصله)
+    KodokPiece loopOf(int m) {
+      final k = pieces[m];
+      final g = pieceGap[m];
+      return KodokPiece(anchor: k.anchor - k.u * g - k.v * g, u: k.u, v: k.v, size: k.size + g);
+    }
+
+    if (detours.isNotEmpty) {
       final inner = ins[p].inner;
-      // مسیر در جهت «از کنار یقه، پایین ضلع راست، خم پایین، ...» و ابزار سمت چپِ حرکت (بیرونِ کودوک) قرار می‌گیرد؛
-      // مسیر روی لبهٔ داخلی ابزار است و فاصلهٔ ردیف صفر می‌شود (لبهٔ ابزار دقیقاً روی لبهٔ کودوک)
-      final path = <Offset>[
-        Offset(cx + nOuter, r.top + inner),
-        Offset(r.right - inner, r.top + inner),
-        k.corner(0),
-        k.corner(1),
-        k.corner(2),
-        k.corner(3),
-      ];
+      final path = <Offset>[];
+      if (detourU >= 0) {
+        final q0 = loopOf(detourU);
+        path.addAll([q0.corner(3), q0.corner(2), q0.corner(1), q0.corner(0)]);
+      } else {
+        path.addAll([Offset(cx + nOuter, r.top + inner), Offset(r.right - inner, r.top + inner)]);
+      }
+      if (detourL >= 0) {
+        final q1 = loopOf(detourL);
+        path.addAll([q1.corner(0), q1.corner(1), q1.corner(2), q1.corner(3)]);
+      } else {
+        path.addAll([Offset(r.right - inner, r.bottom - inner), Offset(cx, r.bottom - inner)]);
+      }
+      // مسیر روی لبهٔ داخلی ابزار است و ابزار سمت چپِ حرکت (بیرونِ کودوک) قرار می‌گیرد؛ فاصلهٔ ردیف صفر می‌شود
       final loopRow = rows[p].clone(keepId: true)..gapMm = 0;
       ringPolyline(out, [loopRow], path);
       ringPolyline(out, [loopRow], [for (final o in path.reversed) mir(o)]);
-      // ابزارهای بعدی نباید روی مسیر تازه بیفتند: اگر فاصلهٔ ابزار بعدی از کودوک کمتر از ضخامت حلقه باشد، همان‌قدر بیرون‌تر می‌روند
-      final nextGap = p + 1 < rows.length ? rows[p + 1].gapMm / 10 : 0.0;
-      detourExtra = math.max(0.0, rowHeight(rows[p]) - nextGap);
     }
 
     double anchorInset(int specIdx) {
@@ -761,10 +781,17 @@ class LayoutEngine {
       final grown = [
         for (final m in act)
           KodokPiece(
-              anchor: pieces[m].anchor,
+              // از گوشهٔ بدون فاصله؛ اندازه شامل فاصلهٔ کودوک و (برای ابزار مرجع حلقه‌دار) فاصله و ضخامت حلقه است
+              anchor: pieces[m].anchor - pieces[m].u * pieceGap[m] - pieces[m].v * pieceGap[m],
               u: pieces[m].u,
               v: pieces[m].v,
-              size: math.max(0.05, pieces[m].size + dBefore - anchorInset(pieceSpec[m]) + (m == detour ? detourExtra : 0)))
+              size: math.max(
+                  0.05,
+                  pieces[m].size +
+                      pieceGap[m] +
+                      dBefore -
+                      anchorInset(pieceSpec[m]) +
+                      (detours.contains(m) ? pieceGap[m] + loopT : 0)))
       ];
       final path = SnapEngine.wrapAll(base, grown);
       final slice = rows.sublist(a, b + 1);
