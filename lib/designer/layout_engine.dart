@@ -531,8 +531,10 @@ class LayoutEngine {
     final double te;
     var tOuter = 0.0;
     if (kodokOn) {
+      // ابزار اول (قرمز): ضلع پایین هم باید پیوسته رسم شود؛
+      // در حالت کودوک پایین، این ضلع نباید باز بماند.
       tOuter = ringPolygon(out, enabledEdge.sublist(0, 1), outline,
-          openEdges: {1, 2, 3, if (j.kodokLower) 6});
+          openEdges: {1, 2, 3});
       te = rowsThickness(enabledEdge);
     } else {
       te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
@@ -676,8 +678,7 @@ class LayoutEngine {
         continue;
       }
 
-      // ابزار دوم (بنوک): مسیر باز D شکل پیرامون کودوک؛ چهار ضلع مسیر دارد
-      // اما ضلع راست بسته نمی‌شود و دو سر مسیر جدا باقی می‌مانند.
+      // ابزار دوم (آبی): مسیر پیوستهٔ دور کودوک؛ انتهای باز آن در سمت راست حفظ می‌شود.
       final dRect = k.inflate(tool2Thickness + kodokThickness);
       var tool2Path = <Offset>[
         Offset(dRect.right, r.top + tOuter),
@@ -686,39 +687,29 @@ class LayoutEngine {
         Offset(dRect.left, dRect.top),
         Offset(dRect.right, dRect.top),
       ];
-      // ابزار سوم (قرمز): در سمت بیرونیِ چپِ کودوک قرار می‌گیرد؛
-      // مسیر قبلی آن را به ابتدای/سمت راست زیح می‌برد و با محل واقعی هم‌راستا نبود.
+
+      // ابزار سوم (صورتی): از لبهٔ چپ جیگ در پایین حرکت می‌کند،
+      // تا پای ضلع چپ کودوک ادامه می‌یابد، سپس با خم ۹۰ درجه به سمت بالا می‌رود.
+      // این مسیر یک L پیوسته است؛ خط زرد کوتاه امتداد همین ابزار است.
       final lRect = k.inflate(kodokThickness);
       final tool3Thickness = rowsThickness([edge[tool3Index]]);
       var tool3Path = <Offset>[
-        Offset(lRect.left - tool3Thickness, r.top + tOuter + tool2Thickness),
+        Offset(r.left, lRect.bottom),
         Offset(lRect.left - tool3Thickness, lRect.bottom),
-      ];
-
-      // ابزار چهارم (آبی): از بالای زیح تا پایین، در فاصلهٔ بین ابزار سوم و قاب کودوک.
-      // ابزار دوم/بنوک و مسیر زرد آن عمداً بدون تغییر باقی می‌ماند.
-      final tool4Index = tool3Index + 1;
-      final hasTool4 = tool4Index < edge.length;
-      final tool4Thickness = hasTool4 ? rowsThickness([edge[tool4Index]]) : 0.0;
-      var tool4Path = <Offset>[
-        Offset(k.left - tool4Thickness, r.top + tOuter + tool2Thickness),
-        Offset(k.left - tool4Thickness, k.bottom),
+        Offset(lRect.left - tool3Thickness, lRect.top),
       ];
 
       if (upper) {
         Offset flipY(Offset p) => Offset(p.dx, r.top + r.bottom - p.dy);
         tool2Path = tool2Path.map(flipY).toList().reversed.toList();
         tool3Path = tool3Path.map(flipY).toList().reversed.toList();
-        tool4Path = tool4Path.map(flipY).toList().reversed.toList();
       }
       if (side < 0) {
         tool2Path = tool2Path.map(mirrorPoint).toList().reversed.toList();
         tool3Path = tool3Path.map(mirrorPoint).toList().reversed.toList();
-        tool4Path = tool4Path.map(mirrorPoint).toList().reversed.toList();
       }
       ringPolyline(out, [tool2], tool2Path);
       ringPolyline(out, [edge[tool3Index]], tool3Path);
-      if (hasTool4) ringPolyline(out, [edge[tool4Index]], tool4Path);
 
       final mirroredRect = side > 0
           ? k
