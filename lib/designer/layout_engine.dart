@@ -532,7 +532,7 @@ class LayoutEngine {
     var tOuter = 0.0;
     if (kodokOn) {
       tOuter = ringPolygon(out, enabledEdge.sublist(0, 1), outline,
-          openEdges: {1, 2, 3, if (j.kodokLower) 6});
+          openEdges: {1, 2, 3});
       te = rowsThickness(enabledEdge);
     } else {
       te = ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3});
@@ -686,12 +686,16 @@ class LayoutEngine {
         Offset(dRect.left, dRect.top),
         Offset(dRect.right, dRect.top),
       ];
-      // ابزار سوم: از بالا پایین می‌آید و در بالای کودوک به سمت چپ می‌پیچد.
+      // ابزار سوم: از بالا پایین می‌آید، به چپ می‌پیچد،
+      // دوباره تا پایین کودوک پایین می‌رود و به سمت مرکز جیگ ادامه می‌دهد.
+      // مسیر نیمهٔ مقابل قرینه است و دو مسیر در پایینِ مرکز به هم می‌رسند.
       final lRect = k.inflate(kodokThickness);
       var tool3Path = <Offset>[
         Offset(lRect.right, r.top + tOuter + tool2Thickness),
         Offset(lRect.right, lRect.top),
         Offset(lRect.left, lRect.top),
+        Offset(lRect.left, lRect.bottom),
+        Offset(cx, lRect.bottom),
       ];
 
       if (upper) {
