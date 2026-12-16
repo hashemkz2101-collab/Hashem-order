@@ -15,11 +15,11 @@ class ImageMetrics {
   final double heightCm;
 
   /// پوشهٔ ابزارها مقیاس مخصوص دارد؛ بقیه ۹۶ DPI
-  factory ImageMetrics.of(ui.Image img, AssetKind kind) {
+  factory ImageMetrics.of(ui.Size px, AssetKind kind) {
     if (kind == AssetKind.tools) {
-      return ImageMetrics(img.width * 0.1968 / 8, img.height * 2.199 / 84);
+      return ImageMetrics(px.width * 0.1968 / 8, px.height * 2.199 / 84);
     }
-    return ImageMetrics(img.width / pxPerCmAt96Dpi, img.height / pxPerCmAt96Dpi);
+    return ImageMetrics(px.width / pxPerCmAt96Dpi, px.height / pxPerCmAt96Dpi);
   }
 }
 
@@ -28,7 +28,18 @@ class AssetLibrary {
 
   final Map<String, String> folders;
   final Map<AssetKind, Map<String, String>> _index = {};
+  /// نسخهٔ کوچک‌شدهٔ تصاویر برای نمایش روی صفحه (حافظهٔ کم‌تر و رسم سریع‌تر)
   final Map<String, ui.Image> _images = {};
+
+  /// اندازهٔ واقعی (پیکسل) فایل اصلی؛ مقیاس‌ها از این حساب می‌شود نه از نسخهٔ کوچک‌شده
+  final Map<String, ui.Size> _origSize = {};
+
+  /// نسخهٔ کامل فقط هنگام ساخت خروجی چاپ
+  final Map<String, ui.Image> _full = {};
+  bool printMode = false;
+
+  /// بلندترین ضلع نسخهٔ نمایشی
+  static const screenMaxSide = 1024;
   final Map<String, Future<ui.Image?>> _pending = {};
 
   static Future<AssetLibrary> load(LocalDatabase db) async {
@@ -103,13 +114,15 @@ class AssetLibrary {
 
   ui.Image? cached(AssetKind k, String code) {
     final path = pathFor(k, code);
-    return path == null ? null : _images[path];
+    if (path == null) return null;
+    return printMode ? (_full[path] ?? _images[path]) : _images[path];
   }
 
   ImageMetrics? metrics(AssetKind k, String code) {
-    final img = cached(k, code);
-    if (img == null) return null;
-    return ImageMetrics.of(img, kindFound(k, code) ?? k);
+    final path = pathFor(k, code);
+    final px = path == null ? null : _origSize[path];
+    if (px == null) return null;
+    return ImageMetrics.of(px, kindFound(k, code) ?? k);
   }
 
   Future<ui.Image?> image(AssetKind k, String code) {
@@ -119,17 +132,63 @@ class AssetLibrary {
     if (hit != null) return Future.value(hit);
     return _pending.putIfAbsent(path, () async {
       try {
-        final bytes = await File(path).readAsBytes();
-        final codec = await ui.instantiateImageCodec(bytes);
-        final frame = await codec.getNextFrame();
-        _images[path] = frame.image;
-        return frame.image;
+        final img = await _decode(path, maxSide: screenMaxSide);
+        if (img == null) return null;
+        _images[path] = img.$1;
+        _origSize[path] = img.$2;
+        return img.$1;
       } catch (_) {
         return null;
       } finally {
         _pending.remove(path);
       }
     });
+  }
+
+  /// رمزگشایی با کوچک‌سازی هنگام خواندن (بدون ساخت نسخهٔ کامل در حافظه)
+  Future<(ui.Image, ui.Size)?> _decode(String path, {int? maxSide}) async {
+    final bytes = await File(path).readAsBytes();
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    final desc = await ui.ImageDescriptor.encoded(buffer);
+    try {
+      final w = desc.width, h = desc.height;
+      final orig = ui.Size(w.toDouble(), h.toDouble());
+      int? tw, th;
+      if (maxSide != null && (w > maxSide || h > maxSide)) {
+        if (w >= h) {
+          tw = maxSide;
+        } else {
+          th = maxSide;
+        }
+      }
+      final codec = await desc.instantiateCodec(targetWidth: tw, targetHeight: th);
+      final frame = await codec.getNextFrame();
+      return (frame.image, orig);
+    } finally {
+      desc.dispose();
+      buffer.dispose();
+    }
+  }
+
+  /// آماده‌سازی نسخهٔ کامل تصاویر برای خروجی چاپ (اندازهٔ واقعی)
+  Future<void> beginPrint(Iterable<(AssetKind, String)> refs) async {
+    await preload(refs);
+    for (final r in refs) {
+      if (r.$2.trim().isEmpty) continue;
+      final path = pathFor(r.$1, r.$2);
+      if (path == null || _full.containsKey(path)) continue;
+      final img = await _decode(path);
+      if (img != null) _full[path] = img.$1;
+    }
+    printMode = true;
+  }
+
+  void endPrint() {
+    printMode = false;
+    for (final i in _full.values) {
+      i.dispose();
+    }
+    _full.clear();
   }
 
   /// بارگذاری همهٔ کدهای لازم؛ فقط وقتی تصویر تازه‌ای واقعاً بارگذاری شد true برمی‌گرداند

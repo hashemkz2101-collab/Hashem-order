@@ -52,6 +52,31 @@ class PrintExport {
     totalH = y + rowH;
     totalW = totalW < paperWidthCm ? totalW : paperWidthCm;
 
+    // تصاویر کامل فقط برای ساخت همین خروجی بارگذاری می‌شوند
+    final refs = <(AssetKind, String)>{
+      for (final l in parts) ...[
+        for (final b in l.bands) (b.kind, b.code),
+        for (final e in l.sprites) (e.kind, e.code),
+        for (final e in l.fills) (e.kind, e.code),
+        for (final e in l.fillPaths) (e.kind, e.code),
+      ]
+    };
+    await assets.beginPrint(refs);
+    try {
+      return await _render(placed, assets, paperWidthCm, totalH, garmentCode, folder);
+    } finally {
+      assets.endPrint();
+    }
+  }
+
+  static Future<String> _render(
+    List<(CanvasLayout, ui.Offset)> placed,
+    AssetLibrary assets,
+    double paperWidthCm,
+    double totalH,
+    String garmentCode,
+    String folder,
+  ) async {
     const pxPerCm = 37.7953;
     final size = ui.Size(paperWidthCm * pxPerCm, totalH * pxPerCm);
     final recorder = ui.PictureRecorder();
