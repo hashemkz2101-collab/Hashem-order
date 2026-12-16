@@ -278,7 +278,13 @@ class LayoutPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(LayoutPainter old) => true;
+  bool shouldRepaint(LayoutPainter old) =>
+      !identical(layout, old.layout) ||
+      scale != old.scale ||
+      selectedTag != old.selectedTag ||
+      repaintKey != old.repaintKey ||
+      dimOthers != old.dimOthers ||
+      forPrint != old.forPrint;
 }
 
 /// رندر تصویر با اندازهٔ واقعی (۹۶ DPI) برای چاپ
