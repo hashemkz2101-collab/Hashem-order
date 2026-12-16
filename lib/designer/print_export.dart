@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:path/path.dart' as p;
 
 import 'asset_library.dart';
+import 'design_models.dart';
 import 'layout_engine.dart';
 import 'layout_painter.dart';
 
