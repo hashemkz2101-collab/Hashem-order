@@ -186,6 +186,7 @@ class TextValueField extends StatefulWidget {
     this.enabled = true,
     this.ltr = true,
     this.maxLines = 1,
+    this.commitOnEnter,
   });
 
   final String label;
@@ -196,6 +197,12 @@ class TextValueField extends StatefulWidget {
   final bool ltr;
   final int maxLines;
 
+  /// کدها (فیلد تک‌خطی چپ‌به‌راست) فقط با Enter اعمال می‌شوند تا هر کاراکتر کل طرح را دوباره نسازد.
+  /// متن‌های توضیحی هم‌چنان با تایپ اعمال می‌شوند.
+  final bool? commitOnEnter;
+
+  bool get deferred => commitOnEnter ?? (ltr && maxLines == 1);
+
   @override
   State<TextValueField> createState() => _TextValueFieldState();
 }
@@ -203,6 +210,24 @@ class TextValueField extends StatefulWidget {
 class _TextValueFieldState extends State<TextValueField> {
   late final TextEditingController _c = TextEditingController(text: widget.value);
   final _focus = FocusNode();
+  var _pending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      // خروج از فیلد بدون Enter هم مقدار تایپ‌شده را از دست نمی‌دهد
+      if (!_focus.hasFocus) _commit();
+    });
+  }
+
+  String get _text => widget.ltr ? enDigits(_c.text).trim() : _c.text;
+
+  void _commit() {
+    if (!_pending) return;
+    _pending = false;
+    widget.onChanged(_text);
+  }
 
   @override
   void didUpdateWidget(TextValueField old) {
@@ -226,7 +251,14 @@ class _TextValueFieldState extends State<TextValueField> {
       maxLines: widget.maxLines,
       textDirection: widget.ltr ? TextDirection.ltr : TextDirection.rtl,
       decoration: InputDecoration(labelText: widget.label, isDense: true),
-      onChanged: (t) => widget.onChanged(widget.ltr ? enDigits(t).trim() : t),
+      onChanged: (t) {
+        if (widget.deferred) {
+          _pending = true;
+        } else {
+          widget.onChanged(widget.ltr ? enDigits(t).trim() : t);
+        }
+      },
+      onSubmitted: widget.deferred ? (_) => _commit() : null,
     );
     return widget.width == null ? f : SizedBox(width: widget.width, child: f);
   }
