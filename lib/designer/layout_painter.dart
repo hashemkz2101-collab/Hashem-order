@@ -30,6 +30,9 @@ class LayoutPainter extends CustomPainter {
   final bool dimOthers;
 
   static final _white = Paint()..color = Colors.white;
+  // نمایش روی صفحه با کیفیت سبک (بدون ساخت mipmap)؛ چاپ با کیفیت کامل
+  FilterQuality get _quality => forPrint ? FilterQuality.medium : FilterQuality.low;
+  late final Paint _imgPaint = Paint()..filterQuality = _quality;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -187,10 +190,10 @@ class LayoutPainter extends CustomPainter {
             canvas.translate(dst.center.dx, dst.center.dy);
             canvas.scale(b.mirroredH ? -1 : 1, b.reversed ? -1 : 1);
             canvas.translate(-dst.center.dx, -dst.center.dy);
-            canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+            canvas.drawImageRect(img, src, dst, _imgPaint);
             canvas.restore();
           } else {
-            canvas.drawImageRect(img, src, dst, Paint()..filterQuality = FilterQuality.medium);
+            canvas.drawImageRect(img, src, dst, _imgPaint);
           }
           i++;
         }
@@ -217,7 +220,7 @@ class LayoutPainter extends CustomPainter {
       final startX = bounds.center.dx - m.widthCm / 2 - (cols ~/ 2) * m.widthCm;
       for (var y = bounds.top; y < bounds.bottom; y += m.heightCm) {
         for (var i = 0; i < cols; i++) {
-          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), Paint());
+          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), _imgPaint);
         }
       }
     } else {
@@ -230,7 +233,7 @@ class LayoutPainter extends CustomPainter {
     final img = assets.cached(s.kind, s.code);
     // تپه‌های دل زیح بدون زمینه: سفیدی تصویر روی ابزارهای زیر نمی‌افتد
     final paint = Paint()
-      ..filterQuality = FilterQuality.medium
+      ..filterQuality = _quality
       ..blendMode = s.tag.startsWith('jigTappe') ? BlendMode.multiply : BlendMode.srcOver;
     canvas.save();
     if (s.clip != null) canvas.clipPath(s.clip!);
@@ -266,7 +269,7 @@ class LayoutPainter extends CustomPainter {
       final startX = f.rect.center.dx - m.widthCm / 2 - (cols ~/ 2) * m.widthCm;
       for (var y = f.rect.top; y < f.rect.bottom; y += m.heightCm) {
         for (var i = 0; i < cols; i++) {
-          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), Paint());
+          canvas.drawImageRect(img, src, Rect.fromLTWH(startX + i * m.widthCm, y, m.widthCm, m.heightCm), _imgPaint);
         }
       }
     }

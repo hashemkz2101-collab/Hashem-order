@@ -91,8 +91,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
   Future<void> _preload() async {
     final a = _assets;
     if (a == null) return;
-    await a.preload(LayoutEngine.refsOf(d));
-    if (mounted) setState(() => _paintTick++);
+    // فقط اگر تصویر تازه‌ای بارگذاری شد دوباره رسم می‌کنیم (قبلاً با هر کاراکتر دو بار کل صفحه ساخته می‌شد)
+    final loaded = await a.preload(LayoutEngine.refsOf(d));
+    if (loaded && mounted) setState(() => _paintTick++);
   }
 
   void _changed([void Function()? f]) {
@@ -167,6 +168,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
               onPressed: () async {
                 _assets?.rescan();
                 await _preload();
+                if (mounted) setState(() => _paintTick++);
               },
               icon: const Icon(Icons.refresh),
             ),
@@ -1412,7 +1414,7 @@ class _CanvasViewState extends State<_CanvasView> {
       final scale = fit * _zoom;
       final size = Size(layout.widthCm * scale, layout.heightCm * scale);
       final origin = Offset((c.maxWidth - size.width) / 2, (c.maxHeight - size.height) / 2) + _pan;
-      final paint = CustomPaint(
+      final paint = RepaintBoundary(child: CustomPaint(
         size: size,
         painter: LayoutPainter(
           layout: layout,
@@ -1422,7 +1424,7 @@ class _CanvasViewState extends State<_CanvasView> {
           repaintKey: widget.tick,
           dimOthers: tool == _CanvasTool.layer,
         ),
-      );
+      ));
       final area = Size(c.maxWidth, c.maxHeight);
       final moves = tool == _CanvasTool.select && canEdit;
       final cursor = switch (tool) {

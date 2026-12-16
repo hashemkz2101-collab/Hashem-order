@@ -132,8 +132,17 @@ class AssetLibrary {
     });
   }
 
-  /// بارگذاری همهٔ کدهای لازم
-  Future<void> preload(Iterable<(AssetKind, String)> refs) async {
-    await Future.wait(refs.where((r) => r.$2.trim().isNotEmpty).map((r) => image(r.$1, r.$2)));
+  /// بارگذاری همهٔ کدهای لازم؛ فقط وقتی تصویر تازه‌ای واقعاً بارگذاری شد true برمی‌گرداند
+  Future<bool> preload(Iterable<(AssetKind, String)> refs) async {
+    final todo = <Future<ui.Image?>>[];
+    for (final r in refs) {
+      if (r.$2.trim().isEmpty) continue;
+      final path = pathFor(r.$1, r.$2);
+      if (path == null || _images.containsKey(path)) continue;
+      todo.add(image(r.$1, r.$2));
+    }
+    if (todo.isEmpty) return false;
+    final got = await Future.wait(todo);
+    return got.any((e) => e != null);
   }
 }
