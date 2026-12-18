@@ -999,18 +999,21 @@ class _DesignerScreenState extends State<DesignerScreen> {
       if (p.enabled) ...[
         StageSection(title: 'اندازه', children: [
           wrapFields([
-            NumField(label: 'عرض جیب', suffix: 'cm', value: d.sizes.pocketWidthCm,
+            NumField(label: 'عرض جیب', suffix: 'cm', value: d.sizes.pocketWidthCm, step: 0.5,
+                sliderMin: 6, sliderMax: 40,
                 onChanged: (v) => _changed(() => d.sizes.pocketWidthCm = v)),
-            NumField(label: 'طول جیب', suffix: 'cm', value: d.sizes.pocketLengthCm,
+            NumField(label: 'ارتفاع جیب (مربع + مثلث)', suffix: 'cm', value: d.sizes.pocketLengthCm, step: 0.5,
+                sliderMin: 10, sliderMax: 60,
                 onChanged: (v) => _changed(() => d.sizes.pocketLengthCm = v)),
             NumField(label: 'ارتفاع مثلث', suffix: 'cm', value: p.triangleHeightCm, step: 0.5,
+                sliderMin: 0, sliderMax: 25,
                 onChanged: (v) => _changed(() => p.triangleHeightCm = v)),
             NumField(label: 'فاصله از کف', suffix: 'cm', value: p.floorCm, step: 0.5,
                 onChanged: (v) => _changed(() => p.floorCm = v)),
           ]),
         ]),
         StageSection(
-          title: 'ابزارهای مربع پندول (از لبه به داخل)',
+          title: 'ابزارهای پندول (دور مربع و مثلث، از لبه به داخل)',
           actions: [
             if (_preset != null)
               TextButton.icon(
@@ -1032,7 +1035,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
           RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false,
               selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         ]),
-        StageSection(title: 'مثلث پندول', children: [
+        StageSection(title: 'مثلث پندول (قطعهٔ جدا روی مربع)', children: [
+          const Text('مثلث همان ترتیب ابزارهای مربع را دارد و روی لبهٔ بالای مربع می‌نشیند.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
           TextValueField(key: const ValueKey('ptri'), label: 'کد الگوی مثلث (پوشهٔ تپه‌ها)', value: p.triangleCode, width: 160,
               onChanged: (v) => _changed(() => p.triangleCode = v)),
         ]),

@@ -93,4 +93,22 @@ void main() {
     expect(cellsTop.isNotEmpty, isTrue);
     expect(sep.a.dy, greaterThan(cellsTop.first));
   });
+
+  test('جیب: مثلث قطعهٔ جدا از مربع است و همان ابزارها دورش می‌چرخد', () {
+    final engine = LayoutEngine((k, c) => null);
+    final d = _design(kodoks: 1);
+    final out = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    engine.pendol(out, d);
+    final first = d.pendol.rows.first.id;
+    final bands = out.bands.where((b) => b.tag == first).toList();
+    // مربع: چپ، بالا، راست؛ مثلث: دو ضلع شیب‌دار (ضلع پایین هر دو باز)
+    expect(bands.length, 5);
+    final eaveY = 100 - 5 - (30 - 6);
+    // هیچ ابزار مربع از لبهٔ بالای مربع بالاتر نمی‌رود و ابزار مثلث هم زیر آن نمی‌آید
+    final sloped = bands.where((b) => (b.a.dy - b.b.dy).abs() > 1e-6 && (b.a.dx - b.b.dx).abs() > 1e-6);
+    expect(sloped.length, 2);
+    for (final b in sloped) {
+      expect(math.max(b.a.dy, b.b.dy), lessThanOrEqualTo(eaveY + 1e-6));
+    }
+  });
 }

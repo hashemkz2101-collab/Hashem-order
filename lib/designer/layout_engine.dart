@@ -879,14 +879,20 @@ class LayoutEngine {
     final triH = p.triangleHeightCm.clamp(0, s.pocketLengthCm - 1).toDouble();
     final eaveY = bottom - (s.pocketLengthCm - triH);
     final halfW = s.pocketWidthCm / 2;
-    final poly = <Offset>[
+    // مربع (مستطیل) جیب و مثلث جیب دو قطعهٔ جدا هستند؛ مثلث روی لبهٔ بالای مربع می‌نشیند.
+    final square = <Offset>[
       Offset(cx - halfW, bottom),
       Offset(cx - halfW, eaveY),
-      Offset(cx, eaveY - triH),
       Offset(cx + halfW, eaveY),
       Offset(cx + halfW, bottom),
     ];
-    out.guides.add(Path()..addPolygon(poly, true));
+    final tri = <Offset>[
+      Offset(cx - halfW, eaveY),
+      Offset(cx, eaveY - triH),
+      Offset(cx + halfW, eaveY),
+    ];
+    out.guides.add(Path()..addPolygon(square, true));
+    if (triH > 0.01) out.guides.add(Path()..addPolygon(tri, true));
     // کودوک‌ها بعد از ابزار انتخاب‌شده ساخته می‌شوند: ابزارهای تا آن ابزار دور مربع (و سقف) می‌چرخند،
     // ابزارهای بعدی دور هر کودوک، و همان ابزار بین کودوک‌ها خط افقی جداکننده می‌شود.
     final all = p.rows;
@@ -896,7 +902,11 @@ class LayoutEngine {
     final wantKodok = kodoks > 0 && all.isNotEmpty;
     final ringRows = wantKodok ? all.sublist(0, after + 1) : all;
     final innerRows = wantKodok ? all.sublist(after + 1) : const <DecorationRow>[];
-    final inset = ringPolygon(out, ringRows, poly, openEdges: {4});
+    // ابزارهای مربع از لبه به داخل (ضلع پایین باز)
+    final inset = ringPolygon(out, ringRows, square, openEdges: {3});
+    // مثلث: همان ترتیب ابزارها، کنار هم به شکل مثلث (ضلع پایین باز و روی مربع)
+    double triInset = 0;
+    if (triH > 0.01) triInset = ringPolygon(out, ringRows, tri, openEdges: {2});
 
     if (wantKodok) {
       DecorationRow? sep;
@@ -907,9 +917,8 @@ class LayoutEngine {
         }
       }
       // فضای مستطیلی داخل ابزارها؛ بالای آن زیر سقفِ داخلی است
-      final t = triH / halfW;
       final xl = cx - halfW + inset, xr = cx + halfW - inset;
-      final yTop = eaveY + inset * (math.sqrt(1 + t * t) - t);
+      final yTop = eaveY + inset;
       final sepH = sep == null ? 0.0 : rowHeight(sep);
       final g = p.kodokGapMm / 10;
       final between = sep == null ? g : sepH + 2 * g;
@@ -970,14 +979,19 @@ class LayoutEngine {
         }
       }
     }
-    if (p.triangleCode.trim().isNotEmpty) {
-      // الگوی داخل سقف (اختیاری): پر کردن مثلث داخلی با تصویر تپه
-      final tri = Path()
-        ..moveTo(cx - halfW + inset, eaveY)
-        ..lineTo(cx, eaveY - triH + inset * 1.4)
-        ..lineTo(cx + halfW - inset, eaveY)
-        ..close();
-      out.fillPaths.add(FillPath(kind: AssetKind.tappe, code: p.triangleCode, path: tri, tag: 'pendolTriangle'));
+    if (p.triangleCode.trim().isNotEmpty && triH > 0.01) {
+      // الگوی داخل مثلث (اختیاری): مثلثِ داخلِ ابزارهای مثلث با تصویر تپه پر می‌شود
+      final t = triH / halfW;
+      final k = math.sqrt(1 + t * t);
+      final bx = triInset * k / t;
+      if (bx < halfW && triInset * k < triH) {
+        final inner = Path()
+          ..moveTo(cx - halfW + bx, eaveY)
+          ..lineTo(cx, eaveY - triH + triInset * k)
+          ..lineTo(cx + halfW - bx, eaveY)
+          ..close();
+        out.fillPaths.add(FillPath(kind: AssetKind.tappe, code: p.triangleCode, path: inner, tag: 'pendolTriangle'));
+      }
     }
   }
 
