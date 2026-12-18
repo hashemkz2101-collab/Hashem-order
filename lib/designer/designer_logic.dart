@@ -156,20 +156,76 @@ class DesignerLogic {
       d.frontTrim.rekab.rows.add(DecorationRow(code: '0', fixed: true, gapMm: 1));
     }
     if (d.pendol.rows.isEmpty) {
-      d.pendol.rows.addAll([
-        DecorationRow(code: '0', fixed: true, gapMm: 0),
-        DecorationRow(code: '900', fixed: true),
-        DecorationRow(code: '211', fixed: true),
-        DecorationRow(code: '248'),
-        DecorationRow(code: '211', fixed: true),
-      ]);
       d.pendol
         ..triangleHeightCm = p.pendolTriangleHeightCm
         ..floorCm = p.pendolFloorCm
         ..kodokCount = p.pendolKodokCount
-        ..kodokCode = d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode;
+        ..auto = true;
+      pendolFromModel(d, p, kodokDefaults: true);
+    } else if (d.pendol.auto) {
+      pendolFromModel(d, p);
     }
     jigFromSleeve(d, p);
+    syncKajkol(d);
+  }
+
+  /// ابزارهای مربع جیب از ترتیبی که در تعریف مدل ثبت شده: کد از ابزارهای مدل و فاصلهٔ هر ابزار
+  /// از فاصلهٔ همان ابزار در آستین (اولین ابزار جیب فاصله ندارد).
+  static void pendolFromModel(GarmentDesign d, ModelPreset p, {bool kodokDefaults = false}) {
+    final active = [for (final s in p.sleeveSlots) if (p.slotActive(s)) s];
+    final fresh = p.buildSleeveRows(d.variableCodes, tappeCode: capCodeFor(d.tappe.code));
+    final sleeve = d.sleeve.rows.where((r) => !r.kajkol).toList();
+    final matched = sleeve.length == active.length;
+    int idxOf(String ref) => active.indexWhere((s) => s.ref == ref);
+
+    final old = d.pendol.rows.where((r) => !r.kajkol).toList();
+    final rows = <DecorationRow>[];
+    for (final s in p.pendolSlots) {
+      if (!p.slotActive(s)) continue;
+      final i = idxOf(s.ref);
+      var code = s.code;
+      var kind = s.kind;
+      var gap = 2.0;
+      if (i >= 0 && i < fresh.length) {
+        code = fresh[i].code;
+        kind = fresh[i].kind;
+        gap = matched ? sleeve[i].gapMm : fresh[i].gapMm;
+      } else {
+        final def = p.fixedDefOf(s.ref);
+        if (def != null) code = def.code;
+      }
+      rows.add(DecorationRow(code: code, kind: kind, gapMm: gap, fixed: s.fixed));
+    }
+    if (rows.isNotEmpty) rows.first.gapMm = 0;
+    // شناسه‌های قبلی حفظ شود تا انتخاب و «کودوک بعد از ابزار» به هم نخورد
+    if (old.length == rows.length) {
+      d.pendol.rows
+        ..clear()
+        ..addAll([
+          for (var i = 0; i < rows.length; i++)
+            old[i]
+              ..code = rows[i].code
+              ..kind = rows[i].kind
+              ..gapMm = rows[i].gapMm
+              ..fixed = rows[i].fixed
+              ..enabled = true
+        ]);
+    } else {
+      d.pendol.rows
+        ..clear()
+        ..addAll(rows);
+      d.pendol.kodokAfterId = '';
+    }
+    if (kodokDefaults) {
+      final ref = p.pendolKodokToolRef;
+      var tool = '';
+      if (ref.isNotEmpty) {
+        final i = idxOf(ref);
+        tool = i >= 0 && i < fresh.length ? fresh[i].code : (p.fixedDefOf(ref)?.code ?? '');
+      }
+      d.pendol.kodokToolCode = tool;
+      d.pendol.kodokCode = p.pendolKodokCode.isNotEmpty ? p.pendolKodokCode : (d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode);
+    }
     syncKajkol(d);
   }
 

@@ -439,9 +439,26 @@ class PendolConfig {
     this.ending = PendolEnding.kodok,
     this.triangleCode = '',
     this.note = '',
+    this.kodokToolCode = '',
+    this.kodokToolCount = 0,
+    this.kodokAfterId = '',
+    this.auto = true,
   }) : rows = rows ?? [];
 
   bool enabled;
+
+  /// ابزار ساخت کودوک: هر کودوک با حلقه‌هایی از این ابزار ساخته می‌شود (خالی = بدون حلقه)
+  String kodokToolCode;
+
+  /// تعداد حلقهٔ ابزار دور هر کودوک؛ ۰ = خودکار (تا پر شدن فضا و کنار گذاشتن جای تپهٔ وسط)
+  int kodokToolCount;
+
+  /// شناسهٔ ردیفی که کودوک‌ها بعد از آن ساخته می‌شوند؛ خالی = بعد از آخرین ابزار.
+  /// این ابزار بین کودوک‌ها به‌صورت خط افقی هم می‌آید.
+  String kodokAfterId;
+
+  /// ترتیب و فاصلهٔ ابزارها خودکار از تعریف مدل و آستین می‌آید (با ویرایش دستی خاموش می‌شود)
+  bool auto;
 
   /// ابزارها از لبهٔ بیرونی پندول به داخل
   final List<DecorationRow> rows;
@@ -469,6 +486,10 @@ class PendolConfig {
         'ending': ending.key,
         'triangleCode': triangleCode,
         'note': note,
+        'kodokToolCode': kodokToolCode,
+        'kodokToolCount': kodokToolCount,
+        'kodokAfterId': kodokAfterId,
+        'auto': auto,
       };
 
   factory PendolConfig.fromJson(Map<String, dynamic> j) => PendolConfig(
@@ -482,6 +503,10 @@ class PendolConfig {
         ending: PendolEnding.fromKey(ss(j['ending'])),
         triangleCode: ss(j['triangleCode']),
         note: ss(j['note']),
+        kodokToolCode: ss(j['kodokToolCode']),
+        kodokToolCount: ii(j['kodokToolCount'], 0),
+        kodokAfterId: ss(j['kodokAfterId']),
+        auto: bb(j['auto'], false),
       );
 }
 

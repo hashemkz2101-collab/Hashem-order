@@ -130,6 +130,11 @@ class _DesignerScreenState extends State<DesignerScreen> {
         return;
       }
     }
+    if (s == DesignStage.pendol && d.pendol.auto && _preset != null) {
+      // فاصله‌ها و کدهای جیب از آستین/مدل به‌روز شود
+      DesignerLogic.pendolFromModel(d, _preset!);
+      _dirty = true;
+    }
     setState(() {
       d.stage = s;
       _selected = '';
@@ -1004,11 +1009,27 @@ class _DesignerScreenState extends State<DesignerScreen> {
                 onChanged: (v) => _changed(() => p.floorCm = v)),
           ]),
         ]),
-        StageSection(title: 'ابزارهای مربع پندول (از لبه به داخل)', children: [
-          const Text('این ابزارها فقط دور مربع پایین پندول حلقه می‌زنند؛ مثلث بالای آن جدا است.',
-              style: TextStyle(color: Colors.black54, fontSize: 12)),
+        StageSection(
+          title: 'ابزارهای مربع پندول (از لبه به داخل)',
+          actions: [
+            if (_preset != null)
+              TextButton.icon(
+                onPressed: () => _changed(() {
+                  p.auto = true;
+                  DesignerLogic.pendolFromModel(d, _preset!, kodokDefaults: true);
+                }),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('دریافت از مدل و آستین'),
+              ),
+          ],
+          children: [
+          Text(
+              p.auto
+                  ? 'ترتیب ابزارها از تعریف مدل می‌آید و فاصله‌ها از فاصلهٔ ابزارهای آستین پیروی می‌کند. با ویرایش دستی، این هماهنگی خاموش می‌شود.'
+                  : 'ویرایش دستی فعال است؛ با «دریافت از مدل و آستین» دوباره از مدل ساخته می‌شود.',
+              style: const TextStyle(color: Colors.black54, fontSize: 12)),
           const SizedBox(height: 6),
-          RowsEditor(rows: p.rows, onChanged: () => _changed(), advanced: true, allowCap: false,
+          RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false,
               selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         ]),
         StageSection(title: 'مثلث پندول', children: [
@@ -1026,13 +1047,37 @@ class _DesignerScreenState extends State<DesignerScreen> {
                 onChanged: (v) => _changed(() => p.ending = v ?? p.ending),
               ),
             ),
-            TextValueField(key: const ValueKey('kodok'), label: 'کد کودوک', value: p.kodokCode, width: 100,
+            SizedBox(
+              width: 210,
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('kafter-${p.rows.length}-${p.kodokAfterId}'),
+                value: p.rows.any((r) => r.id == p.kodokAfterId) ? p.kodokAfterId : '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'کودوک بعد از ابزار'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('آخرین ابزار')),
+                  for (var i = 0; i < p.rows.length; i++)
+                    DropdownMenuItem(
+                        value: p.rows[i].id,
+                        child: Text('ابزار ${faDigits(i + 1)}${p.rows[i].code.isEmpty ? '' : ' (${faDigits(p.rows[i].code)})'}')),
+                ],
+                onChanged: (v) => _changed(() => p.kodokAfterId = v ?? ''),
+              ),
+            ),
+            TextValueField(key: const ValueKey('kodokTool'), label: 'ابزار ساخت کودوک', value: p.kodokToolCode, width: 130,
+                onChanged: (v) => _changed(() => p.kodokToolCode = v)),
+            NumField(label: 'تعداد ابزار دور کودوک (۰ = خودکار)', value: p.kodokToolCount.toDouble(), step: 1, width: 150,
+                onChanged: (v) => _changed(() => p.kodokToolCount = v.round().clamp(0, 20))),
+            TextValueField(key: const ValueKey('kodok'), label: 'تپهٔ وسط کودوک', value: p.kodokCode, width: 120,
                 onChanged: (v) => _changed(() => p.kodokCode = v)),
             NumField(label: 'تعداد کودوک', value: p.kodokCount.toDouble(), step: 1,
                 onChanged: (v) => _changed(() => p.kodokCount = v.round().clamp(0, 20))),
             NumField(label: 'فاصله کودوک‌ها', value: p.kodokGapMm, allowNegative: true,
                 onChanged: (v) => _changed(() => p.kodokGapMm = v)),
           ]),
+          const Text(
+              'ابزارِ «کودوک بعد از آن» بین کودوک‌ها به‌صورت خط افقی از ابتدا تا انتهای کودوک می‌آید؛ مثلاً با ۳ کودوک، ۲ خط.',
+              style: TextStyle(color: Colors.black54, fontSize: 12)),
           const SizedBox(height: 8),
           TextValueField(key: const ValueKey('pnote'), label: 'توضیحات پندول', value: p.note, ltr: false,
               onChanged: (v) => _changed(() => p.note = v)),

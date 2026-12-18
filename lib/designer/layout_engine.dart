@@ -887,19 +887,87 @@ class LayoutEngine {
       Offset(cx + halfW, bottom),
     ];
     out.guides.add(Path()..addPolygon(poly, true));
-    final inset = ringPolygon(out, p.rows, poly, openEdges: {4});
+    // کودوک‌ها بعد از ابزار انتخاب‌شده ساخته می‌شوند: ابزارهای تا آن ابزار دور مربع (و سقف) می‌چرخند،
+    // ابزارهای بعدی دور هر کودوک، و همان ابزار بین کودوک‌ها خط افقی جداکننده می‌شود.
+    final all = p.rows;
+    var after = all.indexWhere((r) => r.id == p.kodokAfterId);
+    if (after < 0) after = all.length - 1;
+    final kodoks = p.kodokCount.clamp(0, 20);
+    final wantKodok = kodoks > 0 && all.isNotEmpty;
+    final ringRows = wantKodok ? all.sublist(0, after + 1) : all;
+    final innerRows = wantKodok ? all.sublist(after + 1) : const <DecorationRow>[];
+    final inset = ringPolygon(out, ringRows, poly, openEdges: {4});
 
-    // فضای داخلی: کودوک‌ها وسط قاب، از لبهٔ پایین مثلثِ داخلی به پایین
-    if (p.kodokCode.trim().isNotEmpty && p.kodokCount > 0) {
-      final m = _m(AssetKind.tools, p.kodokCode);
-      final innerBottom = bottom;
-      var y = eaveY + 0.2;
-      for (var k = 0; k < p.kodokCount; k++) {
-        if (y + m.heightCm > innerBottom) break;
-        out.sprites.add(Sprite(
-            kind: AssetKind.tools, code: p.kodokCode,
-            rect: Rect.fromLTWH(cx - m.widthCm / 2, y, m.widthCm, m.heightCm), tag: 'kodok'));
-        y += m.heightCm + p.kodokGapMm / 10;
+    if (wantKodok) {
+      DecorationRow? sep;
+      for (var i = after; i >= 0; i--) {
+        if (all[i].enabled && all[i].code.trim().isNotEmpty) {
+          sep = all[i];
+          break;
+        }
+      }
+      // فضای مستطیلی داخل ابزارها؛ بالای آن زیر سقفِ داخلی است
+      final t = triH / halfW;
+      final xl = cx - halfW + inset, xr = cx + halfW - inset;
+      final yTop = eaveY + inset * (math.sqrt(1 + t * t) - t);
+      final sepH = sep == null ? 0.0 : rowHeight(sep);
+      final g = p.kodokGapMm / 10;
+      final between = sep == null ? g : sepH + 2 * g;
+      final cellH = (bottom - yTop - (kodoks - 1) * between) / kodoks;
+      if (cellH < 0.5 || xr - xl < 0.5) {
+        out.warnings.add('فضای داخل جیب برای کودوک‌ها کافی نیست؛ تعداد کودوک یا ابزارها را کم کنید.');
+      } else {
+        final toolCode = p.kodokToolCode.trim();
+        final toolH = toolCode.isEmpty ? 0.0 : _m(AssetKind.tools, toolCode, 1).heightCm;
+        final centerCode = p.kodokCode.trim();
+        final cm = centerCode.isEmpty ? null : _m(kindOfCode(centerCode), centerCode, 3);
+        for (var k = 0; k < kodoks; k++) {
+          final top = yTop + k * (cellH + between);
+          var rect = Rect.fromLTWH(xl, top, xr - xl, cellH);
+          if (innerRows.isNotEmpty) {
+            final poly4 = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft];
+            final used = ringPolygon(out, innerRows, poly4);
+            rect = rect.deflate(math.min(used, math.min(rect.width, rect.height) / 2 - 0.01));
+          }
+          if (toolH > 0.01) {
+            final side = math.min(rect.width, rect.height);
+            var n = p.kodokToolCount;
+            if (n <= 0) {
+              final free = cm == null ? side / 2 : (side - math.max(cm.widthCm, cm.heightCm)) / 2;
+              n = math.max(0, (free / toolH + 1e-9).floor());
+            }
+            n = math.min(n, (side / 2 / toolH + 1e-9).floor());
+            if (n > 0) {
+              final poly4 = [rect.topLeft, rect.topRight, rect.bottomRight, rect.bottomLeft];
+              final ring = [for (var i = 0; i < n; i++) DecorationRow(id: 'pendolKodokTool', code: toolCode, gapMm: 0)];
+              ringPolygon(out, ring, poly4);
+              rect = rect.deflate(n * toolH);
+            }
+          }
+          if (cm != null && rect.width > 0.1 && rect.height > 0.1) {
+            final sc = math.min(1.0, math.min(rect.width / cm.widthCm, rect.height / cm.heightCm));
+            final w = cm.widthCm * sc, h = cm.heightCm * sc;
+            out.sprites.add(Sprite(
+                kind: kindOfCode(centerCode),
+                code: centerCode,
+                rect: Rect.fromCenter(center: rect.center, width: w, height: h),
+                tag: 'kodok'));
+          }
+          // خط افقی جداکنندهٔ این کودوک از کودوک بعدی: از ابتدا تا انتهای عرض کودوک
+          if (sep != null && k < kodoks - 1) {
+            final yb = top + cellH + g + sepH;
+            out.bands.add(Band(
+              kind: sep.kind,
+              code: sep.code,
+              a: Offset(xl, yb),
+              b: Offset(xr, yb),
+              thickness: sepH,
+              tag: sep.id,
+              reversed: sep.reversed,
+              mirroredH: sep.mirroredH,
+            ));
+          }
+        }
       }
     }
     if (p.triangleCode.trim().isNotEmpty) {
@@ -978,6 +1046,8 @@ class LayoutEngine {
     }
     rows(d.pendol.rows);
     r.add((AssetKind.tools, d.pendol.kodokCode));
+    r.add((AssetKind.tappe, d.pendol.kodokCode));
+    r.add((AssetKind.tools, d.pendol.kodokToolCode));
     r.add((AssetKind.tappe, d.pendol.triangleCode));
     rows(d.backCollarRows);
     r.add((d.backJanTak.kind, d.backJanTak.code));

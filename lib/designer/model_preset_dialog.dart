@@ -163,6 +163,73 @@ class _PresetDialogState extends State<_PresetDialog> {
               ),
             ],
           ),
+          StageSection(
+            title: 'ابزارهای مربع جیب (از لبه به داخل)',
+            actions: [
+              TextButton(
+                onPressed: () => _set(() {
+                  p.pendolSlots
+                    ..clear()
+                    ..addAll(ModelPreset.defaultPendolSlots());
+                  p.syncSlots();
+                }),
+                child: const Text('پیش‌فرض'),
+              ),
+            ],
+            children: [
+              const Text(
+                  'ترتیب ابزارهای جیب را از بین ابزارهای همین مدل (ثابت و متغیر) مشخص کنید. کد از ابزار مدل می‌آید و '
+                  'فاصلهٔ هر ابزار از فاصلهٔ همان ابزار در آستین پیروی می‌کند.',
+                  style: TextStyle(color: Colors.black54)),
+              const SizedBox(height: 8),
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorder: (o, n) => _set(() {
+                  if (n > o) n -= 1;
+                  p.pendolSlots.insert(n, p.pendolSlots.removeAt(o));
+                }),
+                children: [
+                  for (var i = 0; i < p.pendolSlots.length; i++)
+                    KeyedSubtree(key: ObjectKey(p.pendolSlots[i]), child: _slot(i, list: p.pendolSlots, gap: false)),
+                ],
+              ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: () => _set(() => p.pendolSlots.add(
+                      PresetSlot(ref: p.fixedDefs.isNotEmpty ? ModelPreset.fixedRef(0) : ModelPreset.bonookRef(0)))),
+                  icon: const Icon(Icons.add),
+                  label: const Text('افزودن ابزار جیب'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              wrapFields([
+                SizedBox(
+                  width: 240,
+                  child: DropdownButtonFormField<String>(
+                    key: ValueKey('pkt-tool-${p.pendolKodokToolRef}-${p.allRefs.length}'),
+                    value: p.allRefs.contains(p.pendolKodokToolRef) ? p.pendolKodokToolRef : '',
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'ابزار ساخت کودوک جیب'),
+                    items: [
+                      const DropdownMenuItem(value: '', child: Text('بدون ابزار')),
+                      for (final r in p.allRefs) DropdownMenuItem(value: r, child: Text(p.refTitle(r))),
+                    ],
+                    onChanged: (v) => _set(() => p.pendolKodokToolRef = v ?? ''),
+                  ),
+                ),
+                TextValueField(
+                  key: ValueKey('pkt-center-${p.modelId}'),
+                  label: 'تپهٔ وسط کودوک جیب',
+                  value: p.pendolKodokCode,
+                  width: 150,
+                  onChanged: (v) => _set(() => p.pendolKodokCode = v.trim()),
+                ),
+              ]),
+            ],
+          ),
         ]),
       ),
       actions: [
@@ -223,8 +290,9 @@ class _PresetDialogState extends State<_PresetDialog> {
     );
   }
 
-  Widget _slot(int i) {
-    final s = p.sleeveSlots[i];
+  Widget _slot(int i, {List<PresetSlot>? list, bool gap = true}) {
+    final slots = list ?? p.sleeveSlots;
+    final s = slots[i];
     final active = p.slotActive(s);
     final refs = p.allRefs;
     return Container(
@@ -244,7 +312,7 @@ class _PresetDialogState extends State<_PresetDialog> {
         SizedBox(
           width: 200,
           child: DropdownButtonFormField<String>(
-            key: ValueKey('sref-$i-${s.ref}-${p.sleeveSlots.length}-${refs.length}'),
+            key: ValueKey('sref-${identityHashCode(slots)}-$i-${s.ref}-${slots.length}-${refs.length}'),
             value: refs.contains(s.ref) ? s.ref : null,
             isExpanded: true,
             decoration: InputDecoration(labelText: active ? 'ابزار' : 'غیرفعال (${p.refTitle(s.ref)})'),
@@ -253,17 +321,18 @@ class _PresetDialogState extends State<_PresetDialog> {
           ),
         ),
         const SizedBox(width: 6),
-        if (!s.fixed)
+        if (!s.fixed && gap)
           TextValueField(
-            key: ValueKey('slot-code-$i-${p.sleeveSlots.length}-${s.ref}'),
+            key: ValueKey('slot-code-${identityHashCode(slots)}-$i-${slots.length}-${s.ref}'),
             label: 'کد پیش‌فرض',
             value: s.code,
             width: 100,
             onChanged: (v) => _set(() => s.code = v),
           ),
         const SizedBox(width: 6),
+        if (gap)
         NumField(
-          key: ValueKey('slot-gap-$i-${p.sleeveSlots.length}'),
+          key: ValueKey('slot-gap-$i-${slots.length}'),
           label: i == 0 ? 'فاصله از پایین' : 'فاصله از قبلی',
           value: s.gapMm,
           allowNegative: true,
@@ -272,7 +341,7 @@ class _PresetDialogState extends State<_PresetDialog> {
         ),
         const Spacer(),
         IconButton(
-          onPressed: () => _set(() => p.sleeveSlots.removeAt(i)),
+          onPressed: () => _set(() => slots.removeAt(i)),
           icon: const Icon(Icons.delete_outline, size: 18, color: Colors.redAccent),
         ),
       ]),

@@ -141,6 +141,9 @@ class ModelPreset {
     this.category = DesignCategory.dastDooj,
     List<PresetSlot>? sleeveSlots,
     List<FixedToolDef>? fixedDefs,
+    List<PresetSlot>? pendolSlots,
+    this.pendolKodokToolRef = '',
+    this.pendolKodokCode = '',
     this.bonookCount = 2,
     this.jigTahiSideCount = 2,
     this.jigEdgeCount = 3,
@@ -155,7 +158,8 @@ class ModelPreset {
     this.hasRodok = false,
     this.kajkolCode = '221',
   })  : fixedDefs = fixedDefs ?? defaultFixedDefs(),
-        sleeveSlots = sleeveSlots ?? defaultSleeveSlots();
+        sleeveSlots = sleeveSlots ?? defaultSleeveSlots(),
+        pendolSlots = pendolSlots ?? defaultPendolSlots();
 
   final String modelId;
   DesignCategory category;
@@ -163,6 +167,16 @@ class ModelPreset {
 
   /// ابزارهای ثابت مدل (به تعداد تعریف‌شده؛ هر کدام یک ورودی در مرحلهٔ مدل)
   final List<FixedToolDef> fixedDefs;
+
+  /// ترتیب ابزارهای مربع جیب (از لبه به داخل). هر جایگاه یکی از ابزارهای مدل را برمی‌دارد؛
+  /// کد و فاصله از جایگاه هم‌نام در آستین می‌آید.
+  final List<PresetSlot> pendolSlots;
+
+  /// ابزاری از مدل که کودوک‌های جیب با آن ساخته می‌شود (ارجاع F/B/R؛ خالی = بدون ابزار)
+  String pendolKodokToolRef;
+
+  /// کد پیش‌فرض تپهٔ وسط کودوک جیب
+  String pendolKodokCode;
 
   /// تعداد بنوک‌های مدل (هر کدام یک ورودی)
   int bonookCount;
@@ -239,6 +253,8 @@ class ModelPreset {
     final at = capAt < 0 ? sleeveSlots.length : capAt;
     sleeveSlots.insertAll(at, [for (final r in missing) PresetSlot(ref: r, gapMm: 2)]);
     if (!sleeveSlots.any((s) => s.isCap)) sleeveSlots.add(PresetSlot(ref: capRef));
+    pendolSlots.removeWhere((s) => !refValid(s.ref));
+    if (pendolKodokToolRef.isNotEmpty && !refValid(pendolKodokToolRef)) pendolKodokToolRef = '';
   }
 
   /// تعداد ابزار کنار تویی (از اول آستین)
@@ -264,6 +280,14 @@ class ModelPreset {
         FixedToolDef(name: 'شیرگ', code: '211'),
       ];
 
+  /// پیش‌فرض ابزارهای مربع جیب: زه، طناب، شیرگ و بنوک دوم
+  static List<PresetSlot> defaultPendolSlots() => [
+        PresetSlot(ref: 'F1'),
+        PresetSlot(ref: 'F2'),
+        PresetSlot(ref: 'F3'),
+        PresetSlot(ref: 'B2'),
+      ];
+
   static List<PresetSlot> defaultSleeveSlots() => [
         PresetSlot(ref: 'F1', gapMm: 20),
         PresetSlot(ref: 'B1', code: '248'),
@@ -281,6 +305,9 @@ class ModelPreset {
         'category': category.key,
         'sleeveSlots': sleeveSlots.map((e) => e.toJson()).toList(),
         'fixedDefs': fixedDefs.map((e) => e.toJson()).toList(),
+        'pendolSlots': pendolSlots.map((e) => e.toJson()).toList(),
+        'pendolKodokToolRef': pendolKodokToolRef,
+        'pendolKodokCode': pendolKodokCode,
         'bonookCount': bonookCount,
         'jigTahiSideCount': jigTahiSideCount,
         'jigEdgeCount': jigEdgeCount,
@@ -337,6 +364,9 @@ class ModelPreset {
       category: DesignCategory.fromKey(ss(j['category'])),
       sleeveSlots: slots == null || slots.isEmpty ? null : slots,
       fixedDefs: defs,
+      pendolSlots: j.containsKey('pendolSlots') ? ll(j['pendolSlots']).map((e) => PresetSlot.fromJson(mm(e))).toList() : null,
+      pendolKodokToolRef: ss(j['pendolKodokToolRef']),
+      pendolKodokCode: ss(j['pendolKodokCode']),
       bonookCount: bonooks,
       jigTahiSideCount: ii(j['jigTahiSideCount'], 2).clamp(0, 12),
       jigEdgeCount: ii(j['jigEdgeCount'], 3).clamp(0, 12),
