@@ -31,6 +31,9 @@ class Band {
     this.padStartCut = 0,
     this.padEndCut = 0,
     this.centerMode = 0,
+    this.noWhite = false,
+    this.anchorEnd = false,
+    this.hide,
   });
 
   final AssetKind kind;
@@ -57,6 +60,15 @@ class Band {
 
   /// ۱ = یک کاشی دقیقاً در مرکز افقی نوار، ۲ = وسط فاصلهٔ بین دو کاشی در مرکز نوار
   final int centerMode;
+
+  /// بدون زمینهٔ سفید (سفیدی تصویر روی چیزهای زیر نمی‌افتد)
+  final bool noWhite;
+
+  /// کاشی‌ها از انتهای (b) نوار شروع می‌شوند؛ برای نوار قرینه تا شروع نقش هر دو طرف یکسان تغییر کند
+  final bool anchorEnd;
+
+  /// ناحیه‌ای که این نوار در آن نمایش داده نمی‌شود (مثلاً داخل جیگ در جلو بدن)
+  Rect? hide;
 
   double get length => (b - a).distance;
   double get angle => math.atan2(b.dy - a.dy, b.dx - a.dx);
@@ -284,8 +296,12 @@ class LayoutEngine {
   // ------------------------------------------------------------------ دامن و رکب
 
   /// خروجی: y بالای دامن
-  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop}) {
+  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect}) {
+    final firstBand = out.bands.length;
     final damanTop = stackRows(out, t.daman, left: 0, right: width, bottom: height, extraFirstGapMm: t.damanFloorMm - _firstGap(t.daman));
+    for (var i = firstBand; i < out.bands.length; i++) {
+      out.bands[i].hide = hideRect;
+    }
     final rk = t.rekab;
     final bottom = damanTop - rk.capGapMm / 10;
     final top = rekabTop + rk.topOffsetMm / 10;
@@ -300,29 +316,15 @@ class LayoutEngine {
         // چپ: حرکت رو به بالا ← نوار به سمت بیرون (چپ)
         out.bands.add(Band(
             kind: r.kind, code: r.code, a: Offset(cx - inner, bottom), b: Offset(cx - inner, top),
-            thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed));
+            thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed,
+            noWhite: true, anchorEnd: true, hide: hideRect));
         // راست (قرینه): حرکت رو به پایین ← نوار به سمت بیرون (راست)
         out.bands.add(Band(
             kind: r.kind, code: r.code, a: Offset(cx + inner, top), b: Offset(cx + inner, bottom),
-            thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed));
+            thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed,
+            noWhite: true, hide: hideRect));
       }
       inner += h;
-    }
-    final groupInner = rekabInnerHalf + rk.innerOffsetMm / 10;
-    if (rk.capCode.trim().isNotEmpty) {
-      final m = _m(AssetKind.tappe, rk.capCode);
-      final gap = rk.capRepeatGapMm / 10;
-      for (final side in [-1, 1]) {
-        var x = groupInner;
-        while (x + m.widthCm <= inner + 0.001 || x == groupInner) {
-          final left = side < 0 ? cx - x - m.widthCm : cx + x;
-          out.sprites.add(Sprite(
-              kind: AssetKind.tappe, code: rk.capCode,
-              rect: Rect.fromLTWH(left, bottom - m.heightCm, m.widthCm, m.heightCm), tag: 'rekabCap'));
-          x += m.widthCm + gap;
-          if (m.widthCm + gap <= 0) break;
-        }
-      }
     }
     return damanTop;
   }
@@ -1003,7 +1005,7 @@ class LayoutEngine {
     if (!s.hasBody) return out;
     final jr = jigRect(s);
     if (withTrim) {
-      trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top);
+      trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top, hideRect: jr);
     }
     if (withPendol) pendol(out, d);
     if (withJig) {
@@ -1056,7 +1058,6 @@ class LayoutEngine {
     for (final t in [d.frontTrim, d.backTrim]) {
       rows(t.daman);
       rows(t.rekab.rows);
-      r.add((AssetKind.tappe, t.rekab.capCode));
     }
     rows(d.pendol.rows);
     r.add((AssetKind.tools, d.pendol.kodokCode));

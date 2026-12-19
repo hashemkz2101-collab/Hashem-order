@@ -116,8 +116,11 @@ class _NumFieldState extends State<NumField> {
 
   @override
   Widget build(BuildContext context) {
+    final step = widget.step;
+    final lo = widget.sliderMin, hi = widget.sliderMax;
+    final hasSlider = lo != null && hi != null && hi > lo;
     Widget field = SizedBox(
-      width: widget.width,
+      width: hasSlider ? 72 : widget.width,
       child: TextField(
         controller: _c,
         focusNode: _focus,
@@ -126,7 +129,7 @@ class _NumFieldState extends State<NumField> {
         keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9۰-۹٠-٩.\-]'))],
         decoration: InputDecoration(
-          labelText: widget.label,
+          labelText: hasSlider ? null : widget.label,
           suffixText: widget.suffix,
           isDense: true,
           prefixIcon: widget.scrub ? const Icon(Icons.swap_horiz, size: 16) : null,
@@ -148,30 +151,36 @@ class _NumFieldState extends State<NumField> {
         ),
       );
     }
-    final step = widget.step;
-    final lo = widget.sliderMin, hi = widget.sliderMax;
-    final Widget withButtons = field;
-    if (lo == null || hi == null || hi <= lo) return withButtons;
-    // نوار کشویی زیر فیلد می‌آید تا در صفحه‌های کوچک (۱۳۶۶×۷۶۸) کادر ورودی پنهان نشود
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      withButtons,
-      SizedBox(
-        width: widget.width,
-        height: 28,
-        child: Slider(
-          min: lo,
-          max: hi,
-          divisions: ((hi - lo) / (step ?? 1)).round().clamp(1, 1000),
-          value: widget.value.clamp(lo, hi).toDouble(),
-          onChanged: widget.enabled
-              ? (v) {
-                  _c.text = fmtNum(v);
-                  widget.onChanged(v);
-                }
-              : null,
+    if (!hasSlider) return field;
+    // هر نوار کشویی در یک ردیف کامل: عنوان (راست) ← نوار کشویی ← کادر عدد کوچک (چپ)
+    return SizedBox(
+      width: double.infinity,
+      child: Row(children: [
+        SizedBox(
+          width: 150,
+          child: Text(widget.label, style: const TextStyle(fontSize: 13), maxLines: 2, overflow: TextOverflow.ellipsis),
         ),
-      ),
-    ]);
+        Expanded(
+          child: SizedBox(
+            height: 28,
+            child: Slider(
+              min: lo,
+              max: hi,
+              divisions: ((hi - lo) / (step ?? 1)).round().clamp(1, 1000),
+              value: widget.value.clamp(lo, hi).toDouble(),
+              onChanged: widget.enabled
+                  ? (v) {
+                      _c.text = fmtNum(v);
+                      widget.onChanged(v);
+                    }
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        field,
+      ]),
+    );
   }
 }
 

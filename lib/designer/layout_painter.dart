@@ -130,6 +130,12 @@ class LayoutPainter extends CustomPainter {
     final len = b.length;
     if (len <= 0 || b.thickness <= 0) return;
     canvas.save();
+    if (b.hide != null) {
+      // بخشی از نوار که داخل ناحیهٔ پنهان است دیده نمی‌شود
+      canvas.clipPath(Path.combine(ui.PathOperation.difference,
+          Path()..addRect(Rect.fromLTWH(-1000, -1000, layout.widthCm + 2000, layout.heightCm + 2000)),
+          Path()..addRect(b.hide!)));
+    }
     canvas.translate(b.a.dx, b.a.dy);
     canvas.rotate(b.angle);
     if (b.padGapCm > 0) {
@@ -147,7 +153,8 @@ class LayoutPainter extends CustomPainter {
     final area = Rect.fromLTWH(0, -b.thickness, len, b.thickness);
     final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
-    canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
+    if (!b.noWhite) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
+    final imgPaint = b.noWhite ? (Paint()..filterQuality = _quality..blendMode = BlendMode.multiply) : _imgPaint;
     final img = assets.cached(b.kind, b.code);
     final m = assets.metrics(b.kind, b.code);
     if (img == null || m == null || m.widthCm <= 0) {
@@ -171,6 +178,8 @@ class LayoutPainter extends CustomPainter {
         origin = xs;
       } else if (mitE && !mitS && step0 > 0) {
         origin = xe;
+      } else if (b.anchorEnd) {
+        origin = len;
       } else if (b.centerMode == 1) {
         origin = len / 2 - m.widthCm / 2;
       } else if (b.centerMode == 2) {
@@ -190,10 +199,10 @@ class LayoutPainter extends CustomPainter {
             canvas.translate(dst.center.dx, dst.center.dy);
             canvas.scale(b.mirroredH ? -1 : 1, b.reversed ? -1 : 1);
             canvas.translate(-dst.center.dx, -dst.center.dy);
-            canvas.drawImageRect(img, src, dst, _imgPaint);
+            canvas.drawImageRect(img, src, dst, imgPaint);
             canvas.restore();
           } else {
-            canvas.drawImageRect(img, src, dst, _imgPaint);
+            canvas.drawImageRect(img, src, dst, imgPaint);
           }
           i++;
         }

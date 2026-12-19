@@ -9,6 +9,7 @@ import 'package:hashem_order/designer/model_catalog.dart';
 import 'package:hashem_order/designer/size_rules.dart';
 
 void main() {
+  rekabTests();
   test('size ranges and automatic jig/collar', () {
     final ranges = PartSizeRange.defaults();
     expect(SizeRules.rangeFor(ranges, 65).sleeveWidthCm, 40);
@@ -164,5 +165,27 @@ void main() {
     expect(bottom.farEndCut.abs(), closeTo(1, 1e-9));
     final right = out.bands[0];
     expect(right.farStartCut + right.farEndCut, closeTo(1, 1e-9)); // فقط سر پایینی بریده است
+  });
+}
+
+void rekabTests() {
+  test('رکب: بدون کپ، بدون زمینهٔ سفید، قرینهٔ چپ از بالا شروع می‌شود و جلو بدن داخل جیگ پنهان است', () {
+    final engine = LayoutEngine((k, c) => ImageMetrics(1, 1));
+    final d = GarmentDesign(garmentId: 'g')
+      ..sizes = (SizesStage()
+        ..bodyWidthCm = 60
+        ..bodyLengthCm = 100
+        ..jigWidthCm = 40
+        ..jigLengthCm = 48
+        ..collarWidthCm = 16
+        ..collarLengthCm = 10);
+    d.frontTrim.rekab.rows.add(DecorationRow(code: '5', gapMm: 0));
+    d.frontTrim.rekab.capCode = 'CAP';
+    final out = engine.front(d);
+    expect(out.sprites.where((s) => s.tag == 'rekabCap'), isEmpty);
+    final rk = out.bands.where((b) => b.code == '5').toList();
+    expect(rk.length, 2);
+    expect(rk.every((b) => b.noWhite && b.hide != null), isTrue);
+    expect(rk.where((b) => b.anchorEnd).length, 1); // نوار چپ از بالا (انتهای مسیر) کاشی می‌شود
   });
 }
