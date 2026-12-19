@@ -1029,6 +1029,28 @@ class _DesignerScreenState extends State<DesignerScreen> {
                   : 'ویرایش دستی فعال است؛ با «دریافت از مدل و آستین» دوباره از مدل ساخته می‌شود.',
               style: const TextStyle(color: Colors.black54, fontSize: 12)),
           const SizedBox(height: 6),
+          // سه مدل جیب: با زدن هر کدام، ابزارها و ترتیبی که در تعریف مدل برایش مشخص شده وارد می‌شود
+          Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            for (final e in PendolEnding.values)
+              ChoiceChip(
+                label: Text(e.label),
+                selected: p.ending == e,
+                onSelected: _preset == null || !_preset!.styleOf(e).enabled
+                    ? null
+                    : (_) => _changed(() {
+                          p.ending = e;
+                          p.auto = true;
+                          DesignerLogic.pendolFromModel(d, _preset!, kodokDefaults: true, ending: e);
+                        }),
+              ),
+          ]),
+          if (_preset != null && PendolEnding.values.any((e) => !_preset!.styleOf(e).enabled))
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('مدل‌های جیبی که در تعریف مدل خاموش‌اند قابل انتخاب نیستند.',
+                  style: TextStyle(color: Colors.black54, fontSize: 12)),
+            ),
+          const SizedBox(height: 6),
           RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false,
               selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         ]),
@@ -1040,15 +1062,6 @@ class _DesignerScreenState extends State<DesignerScreen> {
         ]),
         StageSection(title: 'کودوک و انتها', children: [
           wrapFields([
-            SizedBox(
-              width: 160,
-              child: DropdownButtonFormField<PendolEnding>(
-                value: p.ending,
-                decoration: const InputDecoration(labelText: 'انتهای پندول'),
-                items: [for (final e in PendolEnding.values) DropdownMenuItem(value: e, child: Text(e.label))],
-                onChanged: (v) => _changed(() => p.ending = v ?? p.ending),
-              ),
-            ),
             SizedBox(
               width: 210,
               child: DropdownButtonFormField<String>(

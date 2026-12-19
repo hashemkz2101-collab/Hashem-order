@@ -171,7 +171,8 @@ class DesignerLogic {
 
   /// ابزارهای مربع جیب از ترتیبی که در تعریف مدل ثبت شده: کد از ابزارهای مدل و فاصلهٔ هر ابزار
   /// از فاصلهٔ همان ابزار در آستین (اولین ابزار جیب فاصله ندارد).
-  static void pendolFromModel(GarmentDesign d, ModelPreset p, {bool kodokDefaults = false}) {
+  static void pendolFromModel(GarmentDesign d, ModelPreset p, {bool kodokDefaults = false, PendolEnding? ending}) {
+    final style = p.styleOf(ending ?? d.pendol.ending);
     final active = [for (final s in p.sleeveSlots) if (p.slotActive(s)) s];
     final fresh = p.buildSleeveRows(d.variableCodes, tappeCode: capCodeFor(d.tappe.code));
     final sleeve = d.sleeve.rows.where((r) => !r.kajkol).toList();
@@ -180,7 +181,7 @@ class DesignerLogic {
 
     final old = d.pendol.rows.where((r) => !r.kajkol).toList();
     final rows = <DecorationRow>[];
-    for (final s in p.pendolSlots) {
+    for (final s in style.slots) {
       if (!p.slotActive(s)) continue;
       final i = idxOf(s.ref);
       var code = s.code;
@@ -217,14 +218,14 @@ class DesignerLogic {
       d.pendol.kodokAfterId = '';
     }
     if (kodokDefaults) {
-      final ref = p.pendolKodokToolRef;
+      final ref = style.kodokToolRef;
       var tool = '';
       if (ref.isNotEmpty) {
         final i = idxOf(ref);
         tool = i >= 0 && i < fresh.length ? fresh[i].code : (p.fixedDefOf(ref)?.code ?? '');
       }
       d.pendol.kodokToolCode = tool;
-      d.pendol.kodokCode = p.pendolKodokCode.isNotEmpty ? p.pendolKodokCode : (d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode);
+      d.pendol.kodokCode = style.kodokCode.isNotEmpty ? style.kodokCode : (d.pendol.kodokCode.isEmpty ? '221' : d.pendol.kodokCode);
     }
     syncKajkol(d);
   }

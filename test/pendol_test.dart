@@ -57,6 +57,27 @@ void main() {
     expect(legacy.pendolSlots.map((e) => e.ref).toList(), ['F1', 'F2', 'F3', 'B2']);
   });
 
+  test('جیب: سه مدل جیب (کودوک، گل، کودوک دمنی) هرکدام روشن/خاموش با ابزار و ترتیب خودش', () {
+    final p = ModelPreset(modelId: 'm');
+    p.styleOf(PendolEnding.flower)
+      ..enabled = true
+      ..slots.clear()
+      ..slots.addAll([PresetSlot(ref: 'F3'), PresetSlot(ref: 'F1')])
+      ..kodokCode = '777';
+    expect(p.styleOf(PendolEnding.kodokSkirt).enabled, isFalse);
+    final back = ModelPreset.fromJson(p.toJson());
+    expect(back.styleOf(PendolEnding.flower).enabled, isTrue);
+    expect(back.styleOf(PendolEnding.flower).slots.map((e) => e.ref).toList(), ['F3', 'F1']);
+    expect(back.styleOf(PendolEnding.kodok).slots.map((e) => e.ref).toList(), ['F1', 'F2', 'F3', 'B2']);
+    // ورود ابزارها با ترتیب مدل جیب گل
+    final d = _design();
+    DesignerLogic.pendolFromModel(d, back, kodokDefaults: true, ending: PendolEnding.flower);
+    expect(d.pendol.rows.length, 2);
+    expect(d.pendol.kodokCode, '777');
+    DesignerLogic.pendolFromModel(d, back, kodokDefaults: true, ending: PendolEnding.kodok);
+    expect(d.pendol.rows.length, 4);
+  });
+
   test('جیب: بین n کودوک، n-1 خط افقی از ابزار قبل از کودوک ساخته می‌شود', () {
     final engine = LayoutEngine((k, c) => null); // هر ردیف ۱ سانتی
     List<Band> seps(GarmentDesign d) {

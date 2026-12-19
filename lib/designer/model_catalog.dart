@@ -134,6 +134,32 @@ class PresetSlot {
       PresetSlot(ref: ss(j['ref']), code: ss(j['code']), gapMm: dd(j['gapMm'], 2));
 }
 
+/// یکی از سه مدل جیب (انتهای پندول: کودوک، گل، کودوک دمنی) در تعریف مدل:
+/// روشن/خاموش، ترتیب ابزارهای مربع جیب و ابزار/تپهٔ کودوک
+class PendolStyle {
+  PendolStyle({this.enabled = true, List<PresetSlot>? slots, this.kodokToolRef = '', this.kodokCode = ''})
+      : slots = slots ?? ModelPreset.defaultPendolSlots();
+
+  bool enabled;
+  final List<PresetSlot> slots;
+  String kodokToolRef;
+  String kodokCode;
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'slots': slots.map((e) => e.toJson()).toList(),
+        'kodokToolRef': kodokToolRef,
+        'kodokCode': kodokCode,
+      };
+
+  factory PendolStyle.fromJson(Map<String, dynamic> j) => PendolStyle(
+        enabled: bb(j['enabled'], true),
+        slots: j.containsKey('slots') ? ll(j['slots']).map((e) => PresetSlot.fromJson(mm(e))).toList() : null,
+        kodokToolRef: ss(j['kodokToolRef']),
+        kodokCode: ss(j['kodokCode']),
+      );
+}
+
 /// تعریف طراحی یک مدل: تعداد و ترتیب ابزارهای ثابت، بنوک‌ها، رودک و کپ
 class ModelPreset {
   ModelPreset({
@@ -159,7 +185,11 @@ class ModelPreset {
     this.kajkolCode = '221',
   })  : fixedDefs = fixedDefs ?? defaultFixedDefs(),
         sleeveSlots = sleeveSlots ?? defaultSleeveSlots(),
-        pendolSlots = pendolSlots ?? defaultPendolSlots();
+        pendolStyles = {
+          PendolEnding.kodok: PendolStyle(slots: pendolSlots, kodokToolRef: pendolKodokToolRef, kodokCode: pendolKodokCode),
+          PendolEnding.flower: PendolStyle(enabled: false),
+          PendolEnding.kodokSkirt: PendolStyle(enabled: false),
+        };
 
   final String modelId;
   DesignCategory category;
@@ -168,15 +198,18 @@ class ModelPreset {
   /// ابزارهای ثابت مدل (به تعداد تعریف‌شده؛ هر کدام یک ورودی در مرحلهٔ مدل)
   final List<FixedToolDef> fixedDefs;
 
-  /// ترتیب ابزارهای مربع جیب (از لبه به داخل). هر جایگاه یکی از ابزارهای مدل را برمی‌دارد؛
-  /// کد و فاصله از جایگاه هم‌نام در آستین می‌آید.
-  final List<PresetSlot> pendolSlots;
+  /// سه مدل جیب (انتهای پندول). برای هر کدام روشن/خاموش و ترتیب ابزارهای مربع جیب (از لبه به داخل):
+  /// هر جایگاه یکی از ابزارهای مدل را برمی‌دارد؛ کد و فاصله از جایگاه هم‌نام در آستین می‌آید.
+  final Map<PendolEnding, PendolStyle> pendolStyles;
 
-  /// ابزاری از مدل که کودوک‌های جیب با آن ساخته می‌شود (ارجاع F/B/R؛ خالی = بدون ابزار)
-  String pendolKodokToolRef;
+  PendolStyle styleOf(PendolEnding e) => pendolStyles[e]!;
 
-  /// کد پیش‌فرض تپهٔ وسط کودوک جیب
-  String pendolKodokCode;
+  /// مدل جیب «کودوک» (سازگار با طرح‌های قدیمی)
+  List<PresetSlot> get pendolSlots => styleOf(PendolEnding.kodok).slots;
+  String get pendolKodokToolRef => styleOf(PendolEnding.kodok).kodokToolRef;
+  set pendolKodokToolRef(String v) => styleOf(PendolEnding.kodok).kodokToolRef = v;
+  String get pendolKodokCode => styleOf(PendolEnding.kodok).kodokCode;
+  set pendolKodokCode(String v) => styleOf(PendolEnding.kodok).kodokCode = v;
 
   /// تعداد بنوک‌های مدل (هر کدام یک ورودی)
   int bonookCount;
@@ -253,8 +286,10 @@ class ModelPreset {
     final at = capAt < 0 ? sleeveSlots.length : capAt;
     sleeveSlots.insertAll(at, [for (final r in missing) PresetSlot(ref: r, gapMm: 2)]);
     if (!sleeveSlots.any((s) => s.isCap)) sleeveSlots.add(PresetSlot(ref: capRef));
-    pendolSlots.removeWhere((s) => !refValid(s.ref));
-    if (pendolKodokToolRef.isNotEmpty && !refValid(pendolKodokToolRef)) pendolKodokToolRef = '';
+    for (final st in pendolStyles.values) {
+      st.slots.removeWhere((s) => !refValid(s.ref));
+      if (st.kodokToolRef.isNotEmpty && !refValid(st.kodokToolRef)) st.kodokToolRef = '';
+    }
   }
 
   /// تعداد ابزار کنار تویی (از اول آستین)
@@ -308,6 +343,7 @@ class ModelPreset {
         'pendolSlots': pendolSlots.map((e) => e.toJson()).toList(),
         'pendolKodokToolRef': pendolKodokToolRef,
         'pendolKodokCode': pendolKodokCode,
+        'pendolStyles': {for (final e in pendolStyles.entries) e.key.key: e.value.toJson()},
         'bonookCount': bonookCount,
         'jigTahiSideCount': jigTahiSideCount,
         'jigEdgeCount': jigEdgeCount,
@@ -381,6 +417,10 @@ class ModelPreset {
       hasRodok: bb(j['hasRodok']),
       kajkolCode: j.containsKey('kajkolCode') ? ss(j['kajkolCode']) : '221',
     );
+    final styles = mm(j['pendolStyles']);
+    for (final e in PendolEnding.values) {
+      if (styles[e.key] != null) p.pendolStyles[e] = PendolStyle.fromJson(mm(styles[e.key]));
+    }
     p.syncSlots();
     return p;
   }

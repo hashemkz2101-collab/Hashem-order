@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
+import 'design_models.dart';
 import 'model_catalog.dart';
 import 'stages/common.dart';
 
@@ -31,6 +32,10 @@ class _PresetDialog extends StatefulWidget {
 
 class _PresetDialogState extends State<_PresetDialog> {
   ModelPreset get p => widget.preset;
+
+  /// مدل جیبی که در حال ویرایش است
+  PendolEnding _pe = PendolEnding.kodok;
+  PendolStyle get _ps => p.styleOf(_pe);
 
   void _set(void Function() f) => setState(f);
 
@@ -164,11 +169,11 @@ class _PresetDialogState extends State<_PresetDialog> {
             ],
           ),
           StageSection(
-            title: 'ابزارهای مربع جیب (از لبه به داخل)',
+            title: 'مدل‌های جیب (ابزارهای مربع از لبه به داخل)',
             actions: [
               TextButton(
                 onPressed: () => _set(() {
-                  p.pendolSlots
+                  _ps.slots
                     ..clear()
                     ..addAll(ModelPreset.defaultPendolSlots());
                   p.syncSlots();
@@ -178,56 +183,72 @@ class _PresetDialogState extends State<_PresetDialog> {
             ],
             children: [
               const Text(
-                  'ترتیب ابزارهای جیب را از بین ابزارهای همین مدل (ثابت و متغیر) مشخص کنید. کد از ابزار مدل می‌آید و '
-                  'فاصلهٔ هر ابزار از فاصلهٔ همان ابزار در آستین پیروی می‌کند.',
+                  'هر مدل سه مدل جیب دارد (کودوک، گل، کودوک دمنی). برای هر کدام روشن یا خاموش بودن و ترتیب ابزارهایش را همین‌جا '
+                  'مشخص کنید؛ در مرحلهٔ پندول با زدن دکمهٔ هر مدل جیب، همین ابزارها و ترتیب وارد می‌شود.',
                   style: TextStyle(color: Colors.black54)),
               const SizedBox(height: 8),
-              ReorderableListView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                buildDefaultDragHandles: false,
-                onReorder: (o, n) => _set(() {
-                  if (n > o) n -= 1;
-                  p.pendolSlots.insert(n, p.pendolSlots.removeAt(o));
-                }),
-                children: [
-                  for (var i = 0; i < p.pendolSlots.length; i++)
-                    KeyedSubtree(key: ObjectKey(p.pendolSlots[i]), child: _slot(i, list: p.pendolSlots, gap: false)),
-                ],
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                for (final e in PendolEnding.values)
+                  ChoiceChip(
+                    label: Text('${e.label}${p.styleOf(e).enabled ? '' : ' (خاموش)'}'),
+                    selected: _pe == e,
+                    onSelected: (_) => _set(() => _pe = e),
+                  ),
+              ]),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('جیب «${_pe.label}» برای این مدل روشن باشد'),
+                value: _ps.enabled,
+                onChanged: (v) => _set(() => _ps.enabled = v),
               ),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () => _set(() => p.pendolSlots.add(
-                      PresetSlot(ref: p.fixedDefs.isNotEmpty ? ModelPreset.fixedRef(0) : ModelPreset.bonookRef(0)))),
-                  icon: const Icon(Icons.add),
-                  label: const Text('افزودن ابزار جیب'),
+              if (_ps.enabled) ...[
+                ReorderableListView(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: false,
+                  onReorder: (o, n) => _set(() {
+                    if (n > o) n -= 1;
+                    _ps.slots.insert(n, _ps.slots.removeAt(o));
+                  }),
+                  children: [
+                    for (var i = 0; i < _ps.slots.length; i++)
+                      KeyedSubtree(key: ObjectKey(_ps.slots[i]), child: _slot(i, list: _ps.slots, gap: false)),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              wrapFields([
-                SizedBox(
-                  width: 240,
-                  child: DropdownButtonFormField<String>(
-                    key: ValueKey('pkt-tool-${p.pendolKodokToolRef}-${p.allRefs.length}'),
-                    value: p.allRefs.contains(p.pendolKodokToolRef) ? p.pendolKodokToolRef : '',
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'ابزار ساخت کودوک جیب'),
-                    items: [
-                      const DropdownMenuItem(value: '', child: Text('بدون ابزار')),
-                      for (final r in p.allRefs) DropdownMenuItem(value: r, child: Text(p.refTitle(r))),
-                    ],
-                    onChanged: (v) => _set(() => p.pendolKodokToolRef = v ?? ''),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => _set(() => _ps.slots.add(
+                        PresetSlot(ref: p.fixedDefs.isNotEmpty ? ModelPreset.fixedRef(0) : ModelPreset.bonookRef(0)))),
+                    icon: const Icon(Icons.add),
+                    label: const Text('افزودن ابزار جیب'),
                   ),
                 ),
-                TextValueField(
-                  key: ValueKey('pkt-center-${p.modelId}'),
-                  label: 'تپهٔ وسط کودوک جیب',
-                  value: p.pendolKodokCode,
-                  width: 150,
-                  onChanged: (v) => _set(() => p.pendolKodokCode = v.trim()),
-                ),
-              ]),
+                const SizedBox(height: 8),
+                wrapFields([
+                  SizedBox(
+                    width: 240,
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey('pkt-tool-${_pe.key}-${_ps.kodokToolRef}-${p.allRefs.length}'),
+                      value: p.allRefs.contains(_ps.kodokToolRef) ? _ps.kodokToolRef : '',
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'ابزار ساخت کودوک جیب'),
+                      items: [
+                        const DropdownMenuItem(value: '', child: Text('بدون ابزار')),
+                        for (final r in p.allRefs) DropdownMenuItem(value: r, child: Text(p.refTitle(r))),
+                      ],
+                      onChanged: (v) => _set(() => _ps.kodokToolRef = v ?? ''),
+                    ),
+                  ),
+                  TextValueField(
+                    key: ValueKey('pkt-center-${p.modelId}-${_pe.key}'),
+                    label: 'تپهٔ وسط کودوک جیب',
+                    value: _ps.kodokCode,
+                    width: 150,
+                    onChanged: (v) => _set(() => _ps.kodokCode = v.trim()),
+                  ),
+                ]),
+              ],
             ],
           ),
         ]),
