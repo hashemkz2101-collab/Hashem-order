@@ -296,7 +296,7 @@ class LayoutEngine {
   // ------------------------------------------------------------------ دامن و رکب
 
   /// خروجی: y بالای دامن
-  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect}) {
+  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide}) {
     final firstBand = out.bands.length;
     final damanTop = stackRows(out, t.daman, left: 0, right: width, bottom: height, extraFirstGapMm: t.damanFloorMm - _firstGap(t.daman));
     for (var i = firstBand; i < out.bands.length; i++) {
@@ -307,7 +307,8 @@ class LayoutEngine {
     final top = rekabTop + rk.topOffsetMm / 10;
     if (rk.rows.isEmpty || bottom <= top) return damanTop;
     final cx = width / 2;
-    var inner = rekabInnerHalf + rk.innerOffsetMm / 10; // فاصله از وسط
+    // «فاصله افقی رکب» = فاصلهٔ دو نوار رکب از هم؛ هر کدام نصف آن از وسط بدن فاصله دارند
+    var inner = math.max(0.0, rk.innerOffsetMm / 20);
     for (final r in rk.rows) {
       if (!r.enabled) continue;
       final h = rowHeight(r);
@@ -317,12 +318,12 @@ class LayoutEngine {
         out.bands.add(Band(
             kind: r.kind, code: r.code, a: Offset(cx - inner, bottom), b: Offset(cx - inner, top),
             thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed,
-            noWhite: true, anchorEnd: true, hide: hideRect));
+            noWhite: true, anchorEnd: true, hide: rekabHide));
         // راست (قرینه): حرکت رو به پایین ← نوار به سمت بیرون (راست)
         out.bands.add(Band(
             kind: r.kind, code: r.code, a: Offset(cx + inner, top), b: Offset(cx + inner, bottom),
             thickness: h, tag: r.id, repeatGapCm: r.repeatGapMm / 10, reversed: r.reversed,
-            noWhite: true, hide: hideRect));
+            noWhite: true, hide: rekabHide));
       }
       inner += h;
     }
@@ -1008,7 +1009,9 @@ class LayoutEngine {
     if (!s.hasBody) return out;
     final jr = jigRect(s);
     if (withTrim) {
-      trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top, hideRect: jr);
+      trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top, hideRect: jr,
+          // رکب از جایی که به جیگ می‌رسد به بعد کاملاً افقی قطع می‌شود، حتی اگر کنار جیگ بیفتد
+          rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom));
     }
     if (withPendol) pendol(out, d);
     if (withJig) {

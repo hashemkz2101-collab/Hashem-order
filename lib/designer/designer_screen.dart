@@ -966,8 +966,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
             selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         const SizedBox(height: 8),
         wrapFields([
-          NumField(label: 'فاصله افقی رکب', value: rk.innerOffsetMm, allowNegative: true, step: 1, width: 110,
-              sliderMin: -50, sliderMax: 150,
+          NumField(label: 'فاصله افقی رکب (فاصلهٔ دو نوار رکب از هم)', value: rk.innerOffsetMm, step: 5, width: 110,
+              sliderMin: 0, sliderMax: 600,
               onChanged: (v) => _changed(() => rk.innerOffsetMm = v)),
           NumField(label: 'شروع نقش (بالا/پایین)', value: rk.topOffsetMm, allowNegative: true, step: 5, width: 110,
               sliderMin: -300, sliderMax: 300,
