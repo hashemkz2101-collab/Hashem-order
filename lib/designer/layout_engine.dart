@@ -972,8 +972,9 @@ class LayoutEngine {
             out.bands.add(Band(
               kind: sep.kind,
               code: sep.code,
-              a: Offset(xl, yb),
-              b: Offset(xr, yb),
+              // خط جداکننده به ابزار قبل از کودوک می‌چسبد (فاصله فقط برای خود کودوک است)
+              a: Offset(xl - g, yb),
+              b: Offset(xr + g, yb),
               thickness: sepH,
               tag: sep.id,
               reversed: sep.reversed,
