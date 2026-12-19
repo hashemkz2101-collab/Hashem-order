@@ -154,7 +154,9 @@ class LayoutPainter extends CustomPainter {
     final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
     if (!b.noWhite) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
-    final imgPaint = b.noWhite ? (Paint()..filterQuality = _quality..blendMode = BlendMode.multiply) : _imgPaint;
+    final imgPaint = _imgPaint;
+    // بدون زمینهٔ سفید: کاشی‌ها نیم‌پیکسل روی هم می‌افتند تا درز بین کاشی‌ها دیده نشود
+    final seam = b.noWhite ? 0.5 / scale : 0.0;
     final img = assets.cached(b.kind, b.code);
     final m = assets.metrics(b.kind, b.code);
     if (img == null || m == null || m.widthCm <= 0) {
@@ -193,7 +195,7 @@ class LayoutPainter extends CustomPainter {
         var i = ((xMin - origin) / step).floor();
         var guard = 0;
         while (origin + i * step < xMax && guard++ < 5000) {
-          final dst = Rect.fromLTWH(origin + i * step, -b.thickness, w, b.thickness);
+          final dst = Rect.fromLTWH(origin + i * step, -b.thickness, w + seam, b.thickness);
           if (b.reversed || b.mirroredH) {
             canvas.save();
             canvas.translate(dst.center.dx, dst.center.dy);
