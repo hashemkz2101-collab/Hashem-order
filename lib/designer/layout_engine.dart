@@ -919,12 +919,14 @@ class LayoutEngine {
         }
       }
       // فضای مستطیلی داخل ابزارها؛ بالای آن زیر سقفِ داخلی است
-      final xl = cx - halfW + inset, xr = cx + halfW - inset;
-      final yTop = eaveY + inset;
-      final sepH = sep == null ? 0.0 : rowHeight(sep);
       final g = p.kodokGapMm / 10;
+      // فاصلهٔ کودوک از ابزار قبل از خودش (بالا، چپ، راست و پایین) همان فاصلهٔ کودوک‌هاست
+      final xl = cx - halfW + inset + g, xr = cx + halfW - inset - g;
+      final yTop = eaveY + inset + g;
+      final yBottom = bottom - inset - g;
+      final sepH = sep == null ? 0.0 : rowHeight(sep);
       final between = sep == null ? g : sepH + 2 * g;
-      final cellH = (bottom - inset - yTop - (kodoks - 1) * between) / kodoks;
+      final cellH = (yBottom - yTop - (kodoks - 1) * between) / kodoks;
       if (cellH < 0.5 || xr - xl < 0.5) {
         out.warnings.add('فضای داخل جیب برای کودوک‌ها کافی نیست؛ تعداد کودوک یا ابزارها را کم کنید.');
       } else {
