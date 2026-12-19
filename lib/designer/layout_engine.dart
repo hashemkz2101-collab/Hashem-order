@@ -904,11 +904,11 @@ class LayoutEngine {
     final wantKodok = kodoks > 0 && all.isNotEmpty;
     final ringRows = wantKodok ? all.sublist(0, after + 1) : all;
     final innerRows = wantKodok ? all.sublist(after + 1) : const <DecorationRow>[];
-    // ابزارهای مربع از لبه به داخل (ضلع پایین باز)
-    final inset = ringPolygon(out, ringRows, square, openEdges: {3});
-    // مثلث: همان ترتیب ابزارها، کنار هم به شکل مثلث (ضلع پایین باز و روی مربع)
+    // مثلث اول رسم می‌شود تا زیر مربع باشد و مربع کامل دیده شود (ضلع پایین مثلث باز است)
     double triInset = 0;
     if (triH > 0.01) triInset = ringPolygon(out, ringRows, tri, openEdges: {2});
+    // ابزارهای مربع از لبه به داخل؛ ضلع پایین هم مثل ضلع بالا کامل و پیوسته است
+    final inset = ringPolygon(out, ringRows, square);
 
     if (wantKodok) {
       DecorationRow? sep;
@@ -924,7 +924,7 @@ class LayoutEngine {
       final sepH = sep == null ? 0.0 : rowHeight(sep);
       final g = p.kodokGapMm / 10;
       final between = sep == null ? g : sepH + 2 * g;
-      final cellH = (bottom - yTop - (kodoks - 1) * between) / kodoks;
+      final cellH = (bottom - inset - yTop - (kodoks - 1) * between) / kodoks;
       if (cellH < 0.5 || xr - xl < 0.5) {
         out.warnings.add('فضای داخل جیب برای کودوک‌ها کافی نیست؛ تعداد کودوک یا ابزارها را کم کنید.');
       } else {
@@ -956,13 +956,13 @@ class LayoutEngine {
             }
           }
           if (cm != null && rect.width > 0.1 && rect.height > 0.1) {
-            final sc = math.min(1.0, math.min(rect.width / cm.widthCm, rect.height / cm.heightCm));
-            final w = cm.widthCm * sc, h = cm.heightCm * sc;
+            // تپهٔ وسط با اندازهٔ واقعی خودش (بدون تغییر مقیاس) وسط کودوک می‌نشیند؛ اضافه‌اش ماسک می‌شود
             out.sprites.add(Sprite(
                 kind: kindOfCode(centerCode),
                 code: centerCode,
-                rect: Rect.fromCenter(center: rect.center, width: w, height: h),
-                tag: 'kodok'));
+                rect: Rect.fromCenter(center: rect.center, width: cm.widthCm, height: cm.heightCm),
+                tag: 'kodok',
+                clip: Path()..addRect(rect)));
           }
           // خط افقی جداکنندهٔ این کودوک از کودوک بعدی: از ابتدا تا انتهای عرض کودوک
           if (sep != null && k < kodoks - 1) {

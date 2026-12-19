@@ -9,6 +9,7 @@ import 'package:hashem_order/designer/model_catalog.dart';
 import 'package:hashem_order/designer/size_rules.dart';
 
 void main() {
+  pendolOrderTests();
   rekabTests();
   test('size ranges and automatic jig/collar', () {
     final ranges = PartSizeRange.defaults();
@@ -187,5 +188,32 @@ void rekabTests() {
     expect(rk.length, 2);
     expect(rk.every((b) => b.noWhite && b.hide != null), isTrue);
     expect(rk.where((b) => b.anchorEnd).length, 1); // نوار چپ از بالا (انتهای مسیر) کاشی می‌شود
+  });
+}
+
+void pendolOrderTests() {
+  test('جیب: مثلث زیر مربع، ضلع پایین مربع بسته، تپهٔ وسط کودوک با اندازهٔ واقعی و ماسک', () {
+    final engine = LayoutEngine((k, c) => c == 'BIG' ? ImageMetrics(30, 30) : ImageMetrics(1, 1));
+    final d = GarmentDesign(garmentId: 'g')
+      ..sizes = (SizesStage()
+        ..bodyWidthCm = 40
+        ..bodyLengthCm = 100
+        ..pocketWidthCm = 20
+        ..pocketLengthCm = 30);
+    d.pendol.triangleHeightCm = 10;
+    d.pendol.floorCm = 5;
+    d.pendol.rows.add(DecorationRow(code: '211', gapMm: 0));
+    d.pendol.kodokCount = 1;
+    d.pendol.kodokCode = 'BIG';
+    final out = CanvasLayout(widthCm: 40, heightCm: 100, title: '');
+    engine.pendol(out, d);
+    // اولین ابزار مثلث است (دو ضلع شیب‌دار)، سپس مربع؛ ضلع پایین مربع هم نوار دارد
+    expect(out.bands.first.a.dy != out.bands.first.b.dy, isTrue);
+    final bottomY = 95.0;
+    expect(out.bands.any((b) => (b.a.dy - b.b.dy).abs() < 1e-9 && (b.a.dy - bottomY).abs() < 1.01 && b.length > 18), isTrue);
+    final sp = out.sprites.firstWhere((s) => s.tag == 'kodok');
+    expect(sp.rect.width, closeTo(30, 1e-9)); // اندازهٔ واقعی
+    expect(sp.clip, isNotNull);
+    expect(sp.clip!.getBounds().width, lessThan(30));
   });
 }
