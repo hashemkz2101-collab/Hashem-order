@@ -143,6 +143,35 @@ class _DesignerScreenState extends State<DesignerScreen> {
     if (_dirty) _save(quiet: true);
   }
 
+  /// کدهایی که در پوشهٔ انتخاب‌شده نیستند و برنامه تصویرشان را از پوشهٔ دیگری آورده است
+  List<String> _folderFallbacks(CanvasLayout l) {
+    final a = _assets;
+    if (a == null) return const [];
+    String title(AssetKind k) => switch (k) {
+          AssetKind.tools => 'ابزارها (بنوک‌ها)',
+          AssetKind.tappe => 'تپه‌ها و کپ‌ها',
+          AssetKind.jantak => 'جان‌تک',
+          AssetKind.vol => 'ول',
+        };
+    final seen = <String>{};
+    final out = <String>[];
+    void check(AssetKind k, String code) {
+      if (code.trim().isEmpty || !seen.add('${k.key}|$code')) return;
+      final found = a.kindFound(k, code);
+      if (found != null && found != k) {
+        out.add('کد ${faDigits(code)} در پوشهٔ «${title(k)}» پیدا نشد؛ از پوشهٔ «${title(found)}» آمده است.');
+      }
+    }
+
+    for (final b in l.bands) {
+      check(b.kind, b.code);
+    }
+    for (final sp in l.sprites) {
+      check(sp.kind, sp.code);
+    }
+    return out;
+  }
+
   LayoutEngine get _engine => LayoutEngine((k, c) => _assets?.metrics(k, c));
 
   // ------------------------------------------------------------------ ساختار صفحه
@@ -1324,6 +1353,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
         child: Text('${l.title} — ${faDigits(fmtNum(l.widthCm))} × ${faDigits(fmtNum(l.heightCm))} سانتی‌متر'),
       ),
       for (final w in l.warnings) Text(w, style: const TextStyle(color: Colors.red)),
+      for (final w in _folderFallbacks(l)) Text(w, style: const TextStyle(color: Colors.deepOrange, fontSize: 12)),
       Expanded(
         child: Padding(
           padding: const EdgeInsets.all(12),

@@ -70,6 +70,7 @@ class DecorationRow {
     this.mirroredH = false,
     this.kajkol = false,
     this.centerMode = 0,
+    this.kindLocked = false,
   }) : id = id ?? newId();
 
   final String id;
@@ -98,6 +99,9 @@ class DecorationRow {
   /// فقط برای کپ در جهت افقی: ۰ = عادی، ۱ = یک کپ در مرکز بوم، ۲ = وسط فاصلهٔ بین دو کپ در مرکز بوم
   int centerMode;
 
+  /// پوشهٔ منبع را کاربر دستی انتخاب کرده؛ با ساخت دوبارهٔ ردیف‌ها از مدل عوض نمی‌شود
+  bool kindLocked;
+
   bool get isCap => kind == AssetKind.tappe;
 
   DecorationRow clone({bool keepId = false}) => DecorationRow(
@@ -112,6 +116,7 @@ class DecorationRow {
         mirroredH: mirroredH,
         kajkol: kajkol,
         centerMode: centerMode,
+        kindLocked: kindLocked,
       );
 
   Map<String, dynamic> toJson() => {
@@ -126,6 +131,7 @@ class DecorationRow {
         'mirroredH': mirroredH,
         'kajkol': kajkol,
         'centerMode': centerMode,
+        'kindLocked': kindLocked,
       };
 
   factory DecorationRow.fromJson(Map<String, dynamic> j) => DecorationRow(
@@ -140,6 +146,7 @@ class DecorationRow {
         mirroredH: bb(j['mirroredH']),
         kajkol: bb(j['kajkol']),
         centerMode: ii(j['centerMode']),
+        kindLocked: bb(j['kindLocked']),
       );
 
   static List<DecorationRow> listFrom(Object? v) =>

@@ -463,6 +463,7 @@ class RowsEditor extends StatelessWidget {
               options: const [AssetKind.tools, AssetKind.tappe, AssetKind.jantak, AssetKind.vol],
               onSelected: (k) {
                 r.kind = k;
+                r.kindLocked = true;
                 onChanged();
               },
             ),

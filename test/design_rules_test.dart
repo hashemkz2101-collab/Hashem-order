@@ -9,6 +9,7 @@ import 'package:hashem_order/designer/model_catalog.dart';
 import 'package:hashem_order/designer/size_rules.dart';
 
 void main() {
+  kindLockTests();
   pendolOrderTests();
   rekabTests();
   test('size ranges and automatic jig/collar', () {
@@ -215,5 +216,21 @@ void pendolOrderTests() {
     expect(sp.rect.width, closeTo(30, 1e-9)); // اندازهٔ واقعی
     expect(sp.clip, isNotNull);
     expect(sp.clip!.getBounds().width, lessThan(30));
+  });
+}
+
+void kindLockTests() {
+  test('پوشهٔ منبع دستی با ساخت دوبارهٔ ردیف‌ها از مدل حفظ می‌شود', () {
+    final p = ModelPreset(modelId: 'm');
+    final d = GarmentDesign(garmentId: 'g')..modelId = 'm';
+    DesignerLogic.applyModel(d, p);
+    final i = d.sleeve.rows.indexWhere((r) => !r.isCap && r.fixed);
+    d.sleeve.rows[i].kind = AssetKind.tappe;
+    d.sleeve.rows[i].kindLocked = true;
+    DesignerLogic.applyModel(d, p);
+    expect(d.sleeve.rows[i].kind, AssetKind.tappe);
+    final back = DecorationRow.fromJson(d.sleeve.rows[i].toJson());
+    expect(back.kindLocked, isTrue);
+    expect(back.kind, AssetKind.tappe);
   });
 }

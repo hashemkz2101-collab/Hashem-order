@@ -135,6 +135,11 @@ class DesignerLogic {
     if (old.length == rows.length) {
       for (var i = 0; i < rows.length; i++) {
         rows[i].gapMm = old[i].gapMm;
+        // پوشهٔ منبعی که کاربر دستی عوض کرده با ساخت دوبارهٔ ردیف‌ها از مدل برنمی‌گردد
+        if (old[i].kindLocked) {
+          rows[i].kind = old[i].kind;
+          rows[i].kindLocked = true;
+        }
       }
     }
     d.sleeve.rows
@@ -189,7 +194,7 @@ class DesignerLogic {
       var gap = 2.0;
       if (i >= 0 && i < fresh.length) {
         code = fresh[i].code;
-        kind = fresh[i].kind;
+        kind = matched && sleeve[i].kindLocked ? sleeve[i].kind : fresh[i].kind;
         gap = matched ? sleeve[i].gapMm : fresh[i].gapMm;
       } else {
         final def = p.fixedDefOf(s.ref);
