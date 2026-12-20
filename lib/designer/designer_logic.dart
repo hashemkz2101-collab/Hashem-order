@@ -248,18 +248,49 @@ class DesignerLogic {
     syncKajkol(d);
   }
 
-  /// مرحلهٔ ۶: ابزارهای کنار تویی از اول آستین، کنار زیح از آخر آستین (بدون کپ)
+  /// مرحلهٔ ۶: ابزارهای کنار تویی از ابزارهای ثابت مدل، کنار زیح از آخر آستین (بدون کپ)
   static void jigFromSleeve(GarmentDesign d, ModelPreset p) {
     final tools = d.sleeve.rows.where((r) => !r.isCap && r.enabled && !r.kajkol).toList();
-    final n = p.jigTahiSideCount.clamp(0, tools.length);
     final m = p.jigEdgeCount.clamp(0, tools.length);
+    // ابزارهای کنار تویی از ابزارهای ثابت مدل (ثابت اول، دوم، …) ساخته می‌شود، نه از اول آستین؛
+    // فاصلهٔ هر ابزار از قبلی همان فاصلهٔ این دو ابزار از هم در آستین است.
+    final active = [for (final s in p.sleeveSlots) if (p.slotActive(s)) s];
+    final sleeve = d.sleeve.rows.where((r) => !r.kajkol).toList();
+    final fresh = p.buildSleeveRows(d.variableCodes, tappeCode: capCodeFor(d.tappe.code));
+    final matched = sleeve.length == active.length;
+    DecorationRow rowAt(int i) => matched ? sleeve[i] : fresh[i];
+    final side = <DecorationRow>[];
+    final count = p.jigTahiSideCount.clamp(0, p.fixedDefs.length);
+    for (var k = 0; k < count; k++) {
+      final ref = ModelPreset.fixedRef(k);
+      final first = active.indexWhere((s) => s.ref == ref);
+      final row = first >= 0 && first < fresh.length
+          ? rowAt(first).clone()
+          : DecorationRow(code: p.fixedDefs[k].code, gapMm: 2, fixed: true);
+      row.fixed = true;
+      if (k == 0) {
+        row.gapMm = 0;
+      } else {
+        // جایی که این ابزار درست بعد از ابزار ثابت قبلی آمده؛ وگرنه اولین جای آن
+        final prev = ModelPreset.fixedRef(k - 1);
+        var at = -1;
+        for (var i = 1; i < active.length; i++) {
+          if (active[i].ref == ref && active[i - 1].ref == prev) {
+            at = i;
+            break;
+          }
+        }
+        if (at < 0) at = first;
+        if (at >= 0 && at < fresh.length) row.gapMm = rowAt(at).gapMm;
+      }
+      side.add(row);
+    }
     d.jig.tahiSideRows
       ..clear()
-      ..addAll(_clones(tools.take(n)));
+      ..addAll(side);
     d.jig.edgeRows
       ..clear()
       ..addAll(_clones(tools.skip(tools.length - m).toList().reversed));
-    if (d.jig.tahiSideRows.isNotEmpty) d.jig.tahiSideRows.first.gapMm = 0;
     if (d.jig.edgeRows.isNotEmpty) d.jig.edgeRows.first.gapMm = 0;
     syncKajkol(d);
   }

@@ -85,7 +85,7 @@ class _PresetDialogState extends State<_PresetDialog> {
               ),
               NumField(label: 'تعداد ابزار ثابت', value: p.fixedDefs.length.toDouble(), width: 120, step: 1,
                   onChanged: (v) => _set(() => _setFixedCount(v.round().clamp(0, 8)))),
-              NumField(label: 'ابزار کنار تویی', value: p.jigTahiSideCount.toDouble(), width: 110,
+              NumField(label: 'ابزار کنار تویی (از ثابت اول، دوم…)', value: p.jigTahiSideCount.toDouble(), width: 110,
                   onChanged: (v) => _set(() => p.jigTahiSideCount = v.round().clamp(0, 12))),
               NumField(label: 'ابزار کنار زیح', value: p.jigEdgeCount.toDouble(), width: 110,
                   onChanged: (v) => _set(() => p.jigEdgeCount = v.round().clamp(0, 12))),

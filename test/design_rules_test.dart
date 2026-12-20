@@ -9,6 +9,7 @@ import 'package:hashem_order/designer/model_catalog.dart';
 import 'package:hashem_order/designer/size_rules.dart';
 
 void main() {
+  tahiSideTests();
   kindLockTests();
   pendolOrderTests();
   rekabTests();
@@ -232,5 +233,26 @@ void kindLockTests() {
     final back = DecorationRow.fromJson(d.sleeve.rows[i].toJson());
     expect(back.kindLocked, isTrue);
     expect(back.kind, AssetKind.tappe);
+  });
+}
+
+void tahiSideTests() {
+  test('ابزارهای کنار تویی از ابزارهای ثابت اول و دوم مدل با فاصلهٔ آستین ساخته می‌شود', () {
+    final p = ModelPreset(modelId: 'm'); // ثابت‌ها: زه ۰، طناب ۹۰۰، شیرگ ۲۱۱؛ در آستین F1 بعد F2 بعد F3
+    final d = GarmentDesign(garmentId: 'g')..modelId = 'm';
+    DesignerLogic.applyModel(d, p);
+    expect(d.jig.tahiSideRows.map((r) => r.code).toList(), ['0', '900']);
+    expect(d.jig.tahiSideRows.first.gapMm, 0);
+    // فاصلهٔ طناب از زه همان فاصلهٔ ردیف طناب بعد از زه در آستین است
+    final slots = [for (final s in p.sleeveSlots) if (p.slotActive(s)) s];
+    var at = 1;
+    for (var i = 1; i < slots.length; i++) {
+      if (slots[i].ref == 'F2' && slots[i - 1].ref == 'F1') {
+        at = i;
+        break;
+      }
+    }
+    final sleeve = d.sleeve.rows.where((r) => !r.kajkol).toList();
+    expect(d.jig.tahiSideRows[1].gapMm, sleeve[at].gapMm);
   });
 }
