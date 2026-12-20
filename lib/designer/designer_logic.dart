@@ -16,7 +16,8 @@ class DesignerLogic {
     final oldAuto = capCodeFor(oldTappeCode);
     final fresh = capCodeFor(d.tappe.code);
     bool follows(String c) => c.isEmpty || c == oldAuto || c == oldTappeCode || c == '24';
-    for (final rows in allRowLists(d)) {
+    // مفهوم کپ فقط در آستین، شلوار، تک و دامن است؛ در بقیهٔ بخش‌ها ردیفِ پوشهٔ تپه یک ابزار معمولی است
+    for (final rows in [d.sleeve.rows, d.pants.rows, d.tak.rows, d.frontTrim.daman, d.backTrim.daman]) {
       for (final r in rows) {
         if (r.isCap && follows(r.code)) r.code = fresh;
       }

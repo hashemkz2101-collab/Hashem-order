@@ -77,8 +77,6 @@ class AssetLibrary {
           if (ext != '.png' && ext != '.jpg' && ext != '.jpeg') continue;
           final code = normalizeCode(p.basenameWithoutExtension(e.path));
           map.putIfAbsent(code, () => e.path);
-          final lead = RegExp(r'^\d+').firstMatch(code)?.group(0);
-          if (lead != null) map.putIfAbsent(lead, () => e.path);
         }
       }
       _index[k] = map;
@@ -87,28 +85,16 @@ class AssetLibrary {
 
   int count(AssetKind k) => _index[k]?.length ?? 0;
 
-  /// مسیر تصویر؛ اول در پوشهٔ خواسته‌شده، بعد بقیهٔ پوشه‌ها
+  /// مسیر تصویر فقط در همان پوشهٔ خواسته‌شده و دقیقاً با همان کدی که وارد شده است
+  /// (نام فایل بدون پسوند). اگر نبود null؛ هرگز از پوشهٔ دیگر برنمی‌دارد.
   String? pathFor(AssetKind k, String code) {
     final c = normalizeCode(code);
     if (c.isEmpty) return null;
-    final direct = _index[k]?[c];
-    if (direct != null) return direct;
-    for (final other in AssetKind.values) {
-      final hit = _index[other]?[c];
-      if (hit != null) return hit;
-    }
-    return null;
+    return _index[k]?[c];
   }
 
-  /// پوشه‌ای که تصویر واقعاً در آن پیدا شد (برای مقیاس درست)
-  AssetKind? kindFound(AssetKind k, String code) {
-    final c = normalizeCode(code);
-    if (_index[k]?[c] != null) return k;
-    for (final other in AssetKind.values) {
-      if (_index[other]?[c] != null) return other;
-    }
-    return null;
-  }
+  /// پوشه‌ای که تصویر در آن پیدا شد (فقط خود پوشهٔ خواسته‌شده)
+  AssetKind? kindFound(AssetKind k, String code) => pathFor(k, code) == null ? null : k;
 
   bool exists(AssetKind k, String code) => pathFor(k, code) != null;
 

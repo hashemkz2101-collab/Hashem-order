@@ -143,8 +143,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
     if (_dirty) _save(quiet: true);
   }
 
-  /// کدهایی که در پوشهٔ انتخاب‌شده نیستند و برنامه تصویرشان را از پوشهٔ دیگری آورده است
-  List<String> _folderFallbacks(CanvasLayout l) {
+  /// کدهایی که در پوشهٔ تعریف‌شده‌شان وجود ندارند (هیچ‌وقت از پوشهٔ دیگر گرفته نمی‌شوند)
+  List<String> _missingCodes(CanvasLayout l) {
     final a = _assets;
     if (a == null) return const [];
     String title(AssetKind k) => switch (k) {
@@ -157,10 +157,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
     final out = <String>[];
     void check(AssetKind k, String code) {
       if (code.trim().isEmpty || !seen.add('${k.key}|$code')) return;
-      final found = a.kindFound(k, code);
-      if (found != null && found != k) {
-        out.add('کد ${faDigits(code)} در پوشهٔ «${title(k)}» پیدا نشد؛ از پوشهٔ «${title(found)}» آمده است.');
-      }
+      if (!a.exists(k, code)) out.add('کد ${faDigits(code)} در پوشهٔ «${title(k)}» وجود ندارد.');
     }
 
     for (final b in l.bands) {
@@ -168,6 +165,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
     }
     for (final sp in l.sprites) {
       check(sp.kind, sp.code);
+    }
+    for (final f in l.fillPaths) {
+      check(f.kind, f.code);
     }
     return out;
   }
@@ -1353,7 +1353,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
         child: Text('${l.title} — ${faDigits(fmtNum(l.widthCm))} × ${faDigits(fmtNum(l.heightCm))} سانتی‌متر'),
       ),
       for (final w in l.warnings) Text(w, style: const TextStyle(color: Colors.red)),
-      for (final w in _folderFallbacks(l)) Text(w, style: const TextStyle(color: Colors.deepOrange, fontSize: 12)),
+      for (final w in _missingCodes(l)) Text(w, style: const TextStyle(color: Colors.deepOrange, fontSize: 12)),
       Expanded(
         child: Padding(
           padding: const EdgeInsets.all(12),
