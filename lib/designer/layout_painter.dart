@@ -33,6 +33,14 @@ class LayoutPainter extends CustomPainter {
   // نمایش روی صفحه با کیفیت سبک (بدون ساخت mipmap)؛ چاپ با کیفیت کامل
   FilterQuality get _quality => forPrint ? FilterQuality.medium : FilterQuality.low;
   late final Paint _imgPaint = Paint()..filterQuality = _quality;
+  late final Paint _keyOutWhite = Paint()
+    ..filterQuality = _quality
+    ..colorFilter = const ColorFilter.matrix(<double>[
+      1, 0, 0, 0, 0, //
+      0, 1, 0, 0, 0,
+      0, 0, 1, 0, 0,
+      -0.299, -0.587, -0.114, 0, 255,
+    ]);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -154,7 +162,8 @@ class LayoutPainter extends CustomPainter {
     final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
     if (!b.noWhite) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
-    final imgPaint = _imgPaint;
+    // بدون زمینهٔ سفید: سفیدی تصویر شفاف می‌شود (شفافیت = ۱ − روشنایی) و رنگ ابزار سر جایش می‌ماند
+    final imgPaint = b.noWhite ? _keyOutWhite : _imgPaint;
     // بدون زمینهٔ سفید: کاشی‌ها نیم‌پیکسل روی هم می‌افتند تا درز بین کاشی‌ها دیده نشود
     final seam = b.noWhite ? 0.5 / scale : 0.0;
     final img = assets.cached(b.kind, b.code);

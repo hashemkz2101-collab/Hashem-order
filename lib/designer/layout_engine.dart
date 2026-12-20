@@ -431,7 +431,7 @@ class LayoutEngine {
   /// ابزارهای دور یک مسیر باز (چندخطی). ابزار سمت چپِ جهت حرکت قرار می‌گیرد؛ هر ردیف با
   /// فاصلهٔ خودش از ردیف قبلی. گوشه‌های میانی با زاویهٔ واقعی (۴۵ درجه برای ۹۰) بریده می‌شوند و
   /// دو سر مسیر صاف (عمود) تمام می‌شود. خروجی: مجموع ضخامت و فاصله‌ها.
-  double ringPolyline(CanvasLayout out, List<DecorationRow> rows, List<Offset> pts) {
+  double ringPolyline(CanvasLayout out, List<DecorationRow> rows, List<Offset> pts, {bool padFirst = false}) {
     final n = pts.length - 1; // تعداد پاره‌خط
     if (n < 1) return 0;
     final u = [for (var i = 0; i < n; i++) (pts[i + 1] - pts[i]) / (pts[i + 1] - pts[i]).distance];
@@ -448,7 +448,7 @@ class LayoutEngine {
       if (cross.abs() < 1e-9) tn[j] = 0;
     }
     var inset = 0.0;
-    var drawn = false;
+    var drawn = padFirst; // ابزار اول گروه هم زمینهٔ سفید فاصله‌اش از ابزار قبلی را دارد
     for (final row in rows) {
       if (!row.enabled) continue;
       inset += row.gapMm / 10;
@@ -754,8 +754,8 @@ class LayoutEngine {
       }
       // مسیر روی لبهٔ داخلی ابزار است و ابزار سمت چپِ حرکت (بیرونِ کودوک) قرار می‌گیرد؛ فاصلهٔ ردیف صفر می‌شود
       final loopRow = rows[p].clone(keepId: true)..gapMm = 0;
-      ringPolyline(out, [loopRow], path);
-      ringPolyline(out, [loopRow], [for (final o in path.reversed) mir(o)]);
+      ringPolyline(out, [loopRow], path, padFirst: true);
+      ringPolyline(out, [loopRow], [for (final o in path.reversed) mir(o)], padFirst: true);
     }
 
     double anchorInset(int specIdx) {
@@ -798,8 +798,8 @@ class LayoutEngine {
       ];
       final path = SnapEngine.wrapAll(base, grown);
       final slice = rows.sublist(a, b + 1);
-      ringPolyline(out, slice, path);
-      ringPolyline(out, slice, [for (final o in path.reversed) mir(o)]);
+      ringPolyline(out, slice, path, padFirst: true);
+      ringPolyline(out, slice, [for (final o in path.reversed) mir(o)], padFirst: true);
       a = b + 1;
     }
 
