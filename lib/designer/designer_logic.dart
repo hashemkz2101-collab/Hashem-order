@@ -226,7 +226,8 @@ class DesignerLogic {
     if (kodokDefaults) {
       final ref = style.kodokToolRef;
       var tool = '';
-      if (ref.isNotEmpty) {
+      d.pendol.noKodok = ref == ModelPreset.noKodokRef;
+      if (ref.isNotEmpty && !d.pendol.noKodok) {
         final i = idxOf(ref);
         tool = i >= 0 && i < fresh.length ? fresh[i].code : (p.fixedDefOf(ref)?.code ?? '');
       }

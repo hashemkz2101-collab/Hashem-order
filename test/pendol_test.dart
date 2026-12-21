@@ -132,4 +132,38 @@ void main() {
       expect(math.max(b.a.dy, b.b.dy), lessThanOrEqualTo(eaveY + 1e-6));
     }
   });
+
+  test('جیب: گزینهٔ بدون کودوک، کودوک و خط جداکننده را حذف می‌کند', () {
+    final engine = LayoutEngine((k, c) => null);
+    final d = _design(kodoks: 3);
+    d.pendol.noKodok = true;
+    final out = CanvasLayout(widthCm: 60, heightCm: 100, title: '');
+    engine.pendol(out, d);
+    expect(out.bands.where((b) => b.code == '221').isEmpty, isTrue);
+    final last = d.pendol.rows.last.id;
+    expect(out.bands.where((b) => b.tag == last && (b.a.dy - b.b.dy).abs() < 1e-9), isEmpty);
+    expect(out.sprites.where((e) => e.tag == 'kodok'), isEmpty);
+  });
+
+  test('رکب: از لبهٔ پایین جیگ بالاتر نمی‌رود', () {
+    final engine = LayoutEngine((k, c) => null);
+    final d = GarmentDesign(garmentId: 'g')
+      ..sizes = (SizesStage()
+        ..bodyWidthCm = 60
+        ..bodyLengthCm = 100
+        ..jigWidthCm = 30
+        ..jigLengthCm = 30
+        ..collarWidthCm = 16
+        ..collarLengthCm = 10);
+    d.frontTrim.rekab.rows.add(DecorationRow(code: '0', gapMm: 0));
+    d.frontTrim.rekab.topOffsetMm = -500; // خیلی بالاتر
+    final jr = engine.jigRect(d.sizes);
+    final out = engine.front(d, withPendol: false);
+    final ids = d.frontTrim.rekab.rows.map((r) => r.id).toSet();
+    final rk = out.bands.where((b) => ids.contains(b.tag)).toList();
+    expect(rk, isNotEmpty);
+    for (final b in rk) {
+      expect(math.min(b.a.dy, b.b.dy), greaterThanOrEqualTo(jr.bottom - 1e-9));
+    }
+  });
 }

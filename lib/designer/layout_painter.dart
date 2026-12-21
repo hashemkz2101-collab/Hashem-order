@@ -33,12 +33,15 @@ class LayoutPainter extends CustomPainter {
   // نمایش روی صفحه با کیفیت سبک (بدون ساخت mipmap)؛ چاپ با کیفیت کامل
   FilterQuality get _quality => forPrint ? FilterQuality.medium : FilterQuality.low;
   late final Paint _imgPaint = Paint()..filterQuality = _quality;
-  late final Paint _keyOutWhite = Paint()
+  // ماسک «سفید را شفاف کن»: شفافیت = ۱ − روشنایی. روی لایهٔ جدا با dstIn اعمال می‌شود تا
+  // پیکسل‌های از قبل شفاف (زمینهٔ بدون رنگ) سیاه نشوند و شفافیت اصلی تصویر هم حفظ شود.
+  late final Paint _lumaMask = Paint()
     ..filterQuality = _quality
+    ..blendMode = BlendMode.dstIn
     ..colorFilter = const ColorFilter.matrix(<double>[
-      1, 0, 0, 0, 0, //
-      0, 1, 0, 0, 0,
-      0, 0, 1, 0, 0,
+      0, 0, 0, 0, 0, //
+      0, 0, 0, 0, 0,
+      0, 0, 0, 0, 0,
       -0.299, -0.587, -0.114, 0, 255,
     ]);
 
@@ -163,7 +166,7 @@ class LayoutPainter extends CustomPainter {
     canvas.clipPath(path);
     if (!b.noWhite) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
     // بدون زمینهٔ سفید: سفیدی تصویر شفاف می‌شود (شفافیت = ۱ − روشنایی) و رنگ ابزار سر جایش می‌ماند
-    final imgPaint = b.noWhite ? _keyOutWhite : _imgPaint;
+    final imgPaint = _imgPaint;
     // بدون زمینهٔ سفید: کاشی‌ها نیم‌پیکسل روی هم می‌افتند تا درز بین کاشی‌ها دیده نشود
     final seam = b.noWhite ? 0.5 / scale : 0.0;
     final img = assets.cached(b.kind, b.code);
@@ -200,7 +203,8 @@ class LayoutPainter extends CustomPainter {
       }
       final step = step0 * k;
       final w = m.widthCm * k;
-      if (step > 0) {
+      void tiles(Paint paint) {
+        if (step <= 0) return;
         var i = ((xMin - origin) / step).floor();
         var guard = 0;
         while (origin + i * step < xMax && guard++ < 5000) {
@@ -210,13 +214,22 @@ class LayoutPainter extends CustomPainter {
             canvas.translate(dst.center.dx, dst.center.dy);
             canvas.scale(b.mirroredH ? -1 : 1, b.reversed ? -1 : 1);
             canvas.translate(-dst.center.dx, -dst.center.dy);
-            canvas.drawImageRect(img, src, dst, imgPaint);
+            canvas.drawImageRect(img, src, dst, paint);
             canvas.restore();
           } else {
-            canvas.drawImageRect(img, src, dst, imgPaint);
+            canvas.drawImageRect(img, src, dst, paint);
           }
           i++;
         }
+      }
+
+      if (b.noWhite) {
+        canvas.saveLayer(Rect.fromLTRB((xMin < 0 ? xMin : 0) - 1, -b.thickness - 1, xMax + 1, 1), Paint());
+        tiles(imgPaint);
+        tiles(_lumaMask);
+        canvas.restore();
+      } else {
+        tiles(imgPaint);
       }
     }
     _highlight(canvas, area, b.tag);

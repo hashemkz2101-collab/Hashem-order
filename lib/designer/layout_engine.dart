@@ -296,7 +296,7 @@ class LayoutEngine {
   // ------------------------------------------------------------------ دامن و رکب
 
   /// خروجی: y بالای دامن
-  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide}) {
+  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide, double? rekabMinTop}) {
     final firstBand = out.bands.length;
     final damanTop = stackRows(out, t.daman, left: 0, right: width, bottom: height, extraFirstGapMm: t.damanFloorMm - _firstGap(t.daman));
     for (var i = firstBand; i < out.bands.length; i++) {
@@ -304,7 +304,8 @@ class LayoutEngine {
     }
     final rk = t.rekab;
     final bottom = damanTop - rk.capGapMm / 10;
-    final top = rekabTop + rk.topOffsetMm / 10;
+    // رکب از لبه‌ای که به جیگ می‌رسد بالاتر نمی‌رود
+    final top = math.max(rekabTop + rk.topOffsetMm / 10, rekabMinTop ?? double.negativeInfinity);
     if (rk.rows.isEmpty || bottom <= top) return damanTop;
     final cx = width / 2;
     // «فاصله افقی رکب» = فاصلهٔ دو نوار رکب از هم؛ هر کدام نصف آن از وسط بدن فاصله دارند
@@ -938,7 +939,7 @@ class LayoutEngine {
     var after = all.indexWhere((r) => r.id == p.kodokAfterId);
     if (after < 0) after = all.length - 1;
     final kodoks = p.kodokCount.clamp(0, 20);
-    final wantKodok = kodoks > 0 && all.isNotEmpty;
+    final wantKodok = kodoks > 0 && all.isNotEmpty && !p.noKodok;
     final ringRows = wantKodok ? all.sublist(0, after + 1) : all;
     final innerRows = wantKodok ? all.sublist(after + 1) : const <DecorationRow>[];
     // مثلث اول رسم می‌شود تا زیر مربع باشد و مربع کامل دیده شود (ضلع پایین مثلث باز است)
@@ -1047,7 +1048,7 @@ class LayoutEngine {
     if (withTrim) {
       trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top, hideRect: jr,
           // رکب از جایی که به جیگ می‌رسد به بعد کاملاً افقی قطع می‌شود، حتی اگر کنار جیگ بیفتد
-          rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom));
+          rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom), rekabMinTop: jr.bottom);
     }
     if (withPendol) pendol(out, d);
     if (withJig) {

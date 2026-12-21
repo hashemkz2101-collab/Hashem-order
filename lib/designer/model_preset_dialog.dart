@@ -230,11 +230,12 @@ class _PresetDialogState extends State<_PresetDialog> {
                     width: 240,
                     child: DropdownButtonFormField<String>(
                       key: ValueKey('pkt-tool-${_pe.key}-${_ps.kodokToolRef}-${p.allRefs.length}'),
-                      value: p.allRefs.contains(_ps.kodokToolRef) ? _ps.kodokToolRef : '',
+                      value: p.allRefs.contains(_ps.kodokToolRef) || _ps.kodokToolRef == ModelPreset.noKodokRef ? _ps.kodokToolRef : '',
                       isExpanded: true,
                       decoration: const InputDecoration(labelText: 'ابزار ساخت کودوک جیب'),
                       items: [
-                        const DropdownMenuItem(value: '', child: Text('بدون ابزار')),
+                        const DropdownMenuItem(value: ModelPreset.noKodokRef, child: Text('بدون کودوک')),
+                        const DropdownMenuItem(value: '', child: Text('بدون ابزار (فقط تپهٔ وسط)')),
                         for (final r in p.allRefs) DropdownMenuItem(value: r, child: Text(p.refTitle(r))),
                       ],
                       onChanged: (v) => _set(() => _ps.kodokToolRef = v ?? ''),

@@ -221,6 +221,9 @@ class ModelPreset {
   String kajkolCode;
 
   static const capRef = 'CAP';
+
+  /// مقدار ویژهٔ «ابزار ساخت کودوک»: بدون کودوک (نه کودوک و نه خط جداکننده)
+  static const noKodokRef = 'NONE';
   static const rodokRef = 'R';
   static String fixedRef(int i) => 'F${i + 1}';
   static String bonookRef(int i) => 'B${i + 1}';
@@ -288,7 +291,7 @@ class ModelPreset {
     if (!sleeveSlots.any((s) => s.isCap)) sleeveSlots.add(PresetSlot(ref: capRef));
     for (final st in pendolStyles.values) {
       st.slots.removeWhere((s) => !refValid(s.ref));
-      if (st.kodokToolRef.isNotEmpty && !refValid(st.kodokToolRef)) st.kodokToolRef = '';
+      if (st.kodokToolRef.isNotEmpty && st.kodokToolRef != ModelPreset.noKodokRef && !refValid(st.kodokToolRef)) st.kodokToolRef = '';
     }
   }
 

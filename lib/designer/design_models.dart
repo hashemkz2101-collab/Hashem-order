@@ -449,6 +449,7 @@ class PendolConfig {
     this.kodokToolCode = '',
     this.kodokToolCount = 0,
     this.kodokAfterId = '',
+    this.noKodok = false,
     this.auto = true,
   }) : rows = rows ?? [];
 
@@ -463,6 +464,9 @@ class PendolConfig {
   /// شناسهٔ ردیفی که کودوک‌ها بعد از آن ساخته می‌شوند؛ خالی = بعد از آخرین ابزار.
   /// این ابزار بین کودوک‌ها به‌صورت خط افقی هم می‌آید.
   String kodokAfterId;
+
+  /// بدون کودوک: نه کودوک ساخته می‌شود و نه خط جداکنندهٔ بین کودوک‌ها
+  bool noKodok;
 
   /// ترتیب و فاصلهٔ ابزارها خودکار از تعریف مدل و آستین می‌آید (با ویرایش دستی خاموش می‌شود)
   bool auto;
@@ -496,6 +500,7 @@ class PendolConfig {
         'kodokToolCode': kodokToolCode,
         'kodokToolCount': kodokToolCount,
         'kodokAfterId': kodokAfterId,
+        'noKodok': noKodok,
         'auto': auto,
       };
 
@@ -513,6 +518,7 @@ class PendolConfig {
         kodokToolCode: ss(j['kodokToolCode']),
         kodokToolCount: ii(j['kodokToolCount'], 0),
         kodokAfterId: ss(j['kodokAfterId']),
+        noKodok: bb(j['noKodok'], false),
         auto: bb(j['auto'], false),
       );
 }

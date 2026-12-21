@@ -1090,6 +1090,14 @@ class _DesignerScreenState extends State<DesignerScreen> {
               onChanged: (v) => _changed(() => p.triangleCode = v)),
         ]),
         StageSection(title: 'کودوک و انتها', children: [
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const Text('بدون کودوک (بدون کودوک و بدون خط جداکننده)'),
+            value: p.noKodok,
+            onChanged: (v) => _changed(() => p.noKodok = v ?? false),
+          ),
           wrapFields([
             SizedBox(
               width: 210,
