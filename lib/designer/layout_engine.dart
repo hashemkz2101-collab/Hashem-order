@@ -296,7 +296,7 @@ class LayoutEngine {
   // ------------------------------------------------------------------ دامن و رکب
 
   /// خروجی: y بالای دامن
-  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide, double? rekabMinTop}) {
+  double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide}) {
     final firstBand = out.bands.length;
     final damanTop = stackRows(out, t.daman, left: 0, right: width, bottom: height, extraFirstGapMm: t.damanFloorMm - _firstGap(t.daman));
     for (var i = firstBand; i < out.bands.length; i++) {
@@ -304,8 +304,8 @@ class LayoutEngine {
     }
     final rk = t.rekab;
     final bottom = damanTop - rk.capGapMm / 10;
-    // رکب از لبه‌ای که به جیگ می‌رسد بالاتر نمی‌رود
-    final top = math.max(rekabTop + rk.topOffsetMm / 10, rekabMinTop ?? double.negativeInfinity);
+    // شروع نقش با نوار کشویی جابه‌جا می‌شود؛ بخش بالاتر از لبهٔ پایین جیگ با [rekabHide] دیده نمی‌شود
+    final top = rekabTop + rk.topOffsetMm / 10;
     if (rk.rows.isEmpty || bottom <= top) return damanTop;
     final cx = width / 2;
     // «فاصله افقی رکب» = فاصلهٔ دو نوار رکب از هم؛ هر کدام نصف آن از وسط بدن فاصله دارند
@@ -1048,7 +1048,7 @@ class LayoutEngine {
     if (withTrim) {
       trim(out, d.frontTrim, width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: jr.width / 2, rekabTop: jr.top, hideRect: jr,
           // رکب از جایی که به جیگ می‌رسد به بعد کاملاً افقی قطع می‌شود، حتی اگر کنار جیگ بیفتد
-          rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom), rekabMinTop: jr.bottom);
+          rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom));
     }
     if (withPendol) pendol(out, d);
     if (withJig) {

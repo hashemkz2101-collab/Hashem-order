@@ -145,25 +145,35 @@ void main() {
     expect(out.sprites.where((e) => e.tag == 'kodok'), isEmpty);
   });
 
-  test('رکب: از لبهٔ پایین جیگ بالاتر نمی‌رود', () {
+  test('رکب: شروع نقش جابه‌جا می‌شود ولی بالای لبهٔ پایین جیگ دیده نمی‌شود', () {
     final engine = LayoutEngine((k, c) => null);
-    final d = GarmentDesign(garmentId: 'g')
-      ..sizes = (SizesStage()
-        ..bodyWidthCm = 60
-        ..bodyLengthCm = 100
-        ..jigWidthCm = 30
-        ..jigLengthCm = 30
-        ..collarWidthCm = 16
-        ..collarLengthCm = 10);
-    d.frontTrim.rekab.rows.add(DecorationRow(code: '0', gapMm: 0));
-    d.frontTrim.rekab.topOffsetMm = -500; // خیلی بالاتر
-    final jr = engine.jigRect(d.sizes);
-    final out = engine.front(d, withPendol: false);
-    final ids = d.frontTrim.rekab.rows.map((r) => r.id).toSet();
-    final rk = out.bands.where((b) => ids.contains(b.tag)).toList();
-    expect(rk, isNotEmpty);
-    for (final b in rk) {
-      expect(math.min(b.a.dy, b.b.dy), greaterThanOrEqualTo(jr.bottom - 1e-9));
+    GarmentDesign make(double off) {
+      final d = GarmentDesign(garmentId: 'g')
+        ..sizes = (SizesStage()
+          ..bodyWidthCm = 60
+          ..bodyLengthCm = 100
+          ..jigWidthCm = 30
+          ..jigLengthCm = 30
+          ..collarWidthCm = 16
+          ..collarLengthCm = 10);
+      d.frontTrim.rekab.rows.add(DecorationRow(code: '0', gapMm: 0));
+      d.frontTrim.rekab.topOffsetMm = off;
+      return d;
+    }
+
+    List<Band> rk(GarmentDesign d) {
+      final ids = d.frontTrim.rekab.rows.map((r) => r.id).toSet();
+      return engine.front(d, withPendol: false).bands.where((b) => ids.contains(b.tag)).toList();
+    }
+
+    final a = rk(make(0)), b = rk(make(100));
+    expect(a, isNotEmpty);
+    // ۱۰ سانتی‌متر پایین‌تر: شروع نقش واقعاً جابه‌جا شده
+    expect(math.min(b.first.a.dy, b.first.b.dy) - math.min(a.first.a.dy, a.first.b.dy), closeTo(10, 1e-9));
+    final jr = engine.jigRect(make(0).sizes);
+    for (final x in a) {
+      expect(x.hide, isNotNull);
+      expect(x.hide!.bottom, closeTo(jr.bottom, 1e-9));
     }
   });
 }
