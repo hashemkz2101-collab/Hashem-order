@@ -33,18 +33,6 @@ class LayoutPainter extends CustomPainter {
   // نمایش روی صفحه با کیفیت سبک (بدون ساخت mipmap)؛ چاپ با کیفیت کامل
   FilterQuality get _quality => forPrint ? FilterQuality.medium : FilterQuality.low;
   late final Paint _imgPaint = Paint()..filterQuality = _quality;
-  // ماسک «سفید را شفاف کن»: شفافیت = ۱ − روشنایی. روی لایهٔ جدا با dstIn اعمال می‌شود تا
-  // پیکسل‌های از قبل شفاف (زمینهٔ بدون رنگ) سیاه نشوند و شفافیت اصلی تصویر هم حفظ شود.
-  late final Paint _lumaMask = Paint()
-    ..filterQuality = _quality
-    ..blendMode = BlendMode.dstIn
-    ..colorFilter = const ColorFilter.matrix(<double>[
-      0, 0, 0, 0, 0, //
-      0, 0, 0, 0, 0,
-      0, 0, 0, 0, 0,
-      -0.299, -0.587, -0.114, 0, 255,
-    ]);
-
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -164,14 +152,14 @@ class LayoutPainter extends CustomPainter {
     final area = Rect.fromLTWH(0, -b.thickness, len, b.thickness);
     final path = _bandPath(len, b.thickness, b.farStartCut, b.farEndCut);
     canvas.clipPath(path);
-    if (!b.noWhite) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
+    // نوار «بدون زمینه»: تصویر با زمینهٔ شفاف همان‌طور بدون زمینه؛ تصویری که خودش زمینه دارد با زمینهٔ سفید
+    final bare = b.noWhite && assets.hasAlpha(b.kind, b.code);
+    if (!bare) canvas.drawPath(path, _white); // زمینهٔ ابزارها سفید است
     // بدون زمینهٔ سفید: سفیدی تصویر شفاف می‌شود (شفافیت = ۱ − روشنایی) و رنگ ابزار سر جایش می‌ماند
     final imgPaint = _imgPaint;
     // بدون زمینهٔ سفید: کاشی‌ها نیم‌پیکسل روی هم می‌افتند تا درز بین کاشی‌ها دیده نشود
-    final seam = b.noWhite ? 0.5 / scale : 0.0;
-    // نوار بدون زمینه با تصویر زمینه‌تیره: نسخهٔ بدون زمینهٔ مشکی؛ دیگر نیازی به ماسک سفیدی نیست
-    final keyedImg = b.noWhite ? assets.keyedCached(b.kind, b.code) : null;
-    final img = keyedImg ?? assets.cached(b.kind, b.code);
+    final seam = bare ? 0.5 / scale : 0.0;
+    final img = assets.cached(b.kind, b.code);
     final m = assets.metrics(b.kind, b.code);
     if (img == null || m == null || m.widthCm <= 0) {
       _missing(canvas, area, b.code);
@@ -225,14 +213,7 @@ class LayoutPainter extends CustomPainter {
         }
       }
 
-      if (b.noWhite && keyedImg == null) {
-        canvas.saveLayer(Rect.fromLTRB((xMin < 0 ? xMin : 0) - 1, -b.thickness - 1, xMax + 1, 1), Paint());
-        tiles(imgPaint);
-        tiles(_lumaMask);
-        canvas.restore();
-      } else {
-        tiles(imgPaint);
-      }
+      tiles(imgPaint);
     }
     _highlight(canvas, area, b.tag);
     canvas.restore();

@@ -1,7 +1,5 @@
 // پیدا کردن و بارگذاری تصاویر ابزار از پوشه‌های انتخاب‌شده، از روی کد
-import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:path/path.dart' as p;
@@ -100,100 +98,26 @@ class AssetLibrary {
 
   bool exists(AssetKind k, String code) => pathFor(k, code) != null;
 
-  /// نسخهٔ بدون زمینهٔ تیره (برای نوارهای بدون زمینه مثل رکب)؛ فقط برای تصویرهایی که لبه‌هایشان تیره است
-  final Map<String, ui.Image> _keyed = {};
-  final Map<String, ui.Image> _fullKeyed = {};
+  /// مسیر تصویرهایی که زمینهٔ شفاف دارند (برای نوارهای بدون زمینه مثل رکب)
+  final Set<String> _alpha = {};
 
-  ui.Image? keyedCached(AssetKind k, String code) {
+  /// آیا این تصویر زمینهٔ شفاف دارد؟ تصویر با زمینهٔ سفید/رنگی «زمینه دارد» حساب می‌شود
+  bool hasAlpha(AssetKind k, String code) {
     final path = pathFor(k, code);
-    if (path == null) return null;
-    return printMode ? (_fullKeyed[path] ?? _keyed[path]) : _keyed[path];
+    return path != null && _alpha.contains(path);
   }
 
-  /// اگر لبهٔ تصویر همه‌جا مشکی (کدر) باشد، زمینهٔ مشکیِ متصل به لبه را شفاف می‌کند؛ وگرنه null
-  static Future<ui.Image?> removeDarkBackground(ui.Image img) async {
-    final w = img.width, h = img.height;
-    if (w < 3 || h < 3) return null;
+  /// بخش قابل‌توجهی از پیکسل‌ها (حداقل ۱۰٪) شفاف باشد
+  static Future<bool> detectAlpha(ui.Image img) async {
     final bd = await img.toByteData(format: ui.ImageByteFormat.rawStraightRgba);
-    if (bd == null) return null;
-    final px = bd.buffer.asUint8List(bd.offsetInBytes, bd.lengthInBytes);
-    double lum(int i) => (px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114) / 255;
-    bool dark(int x, int y) {
-      final i = (y * w + x) * 4;
-      return px[i + 3] > 200 && lum(i) < 0.18;
+    if (bd == null) return false;
+    final n = img.width * img.height;
+    if (n == 0) return false;
+    var clear = 0;
+    for (var i = 3; i < n * 4; i += 4) {
+      if (bd.getUint8(i) < 128) clear++;
     }
-
-    var border = 0, darkBorder = 0;
-    void probe(int x, int y) {
-      border++;
-      if (dark(x, y)) darkBorder++;
-    }
-
-    for (var x = 0; x < w; x++) {
-      probe(x, 0);
-      probe(x, h - 1);
-    }
-    for (var y = 1; y < h - 1; y++) {
-      probe(0, y);
-      probe(w - 1, y);
-    }
-    if (darkBorder < border * 0.9) return null;
-
-    final bg = Uint8List(w * h);
-    final stack = <int>[];
-    void seed(int x, int y) {
-      final k = y * w + x;
-      if (bg[k] == 0 && dark(x, y)) {
-        bg[k] = 1;
-        stack.add(k);
-      }
-    }
-
-    for (var x = 0; x < w; x++) {
-      seed(x, 0);
-      seed(x, h - 1);
-    }
-    for (var y = 0; y < h; y++) {
-      seed(0, y);
-      seed(w - 1, y);
-    }
-    while (stack.isNotEmpty) {
-      final k = stack.removeLast();
-      final x = k % w, y = k ~/ w;
-      if (x > 0) seed(x - 1, y);
-      if (x < w - 1) seed(x + 1, y);
-      if (y > 0) seed(x, y - 1);
-      if (y < h - 1) seed(x, y + 1);
-    }
-    final out = Uint8List.fromList(px);
-    for (var y = 0; y < h; y++) {
-      for (var x = 0; x < w; x++) {
-        final k = y * w + x;
-        final i = k * 4;
-        if (bg[k] == 1) {
-          out[i + 3] = 0;
-          continue;
-        }
-        // پیکسل‌های کنار زمینه: لبهٔ نرم با روشنایی (هالهٔ تیره نماند)
-        var near = false;
-        for (var dy = -1; dy <= 1 && !near; dy++) {
-          for (var dx = -1; dx <= 1; dx++) {
-            final nx = x + dx, ny = y + dy;
-            if (nx >= 0 && ny >= 0 && nx < w && ny < h && bg[ny * w + nx] == 1) {
-              near = true;
-              break;
-            }
-          }
-        }
-        if (near) {
-          final a = (lum(i) / 0.5).clamp(0.0, 1.0);
-          out[i + 3] = (out[i + 3] * a).round();
-        }
-      }
-    }
-    final c = Completer<ui.Image>();
-    ui.decodeImageFromPixels(out, w, h, ui.PixelFormat.rgba8888, c.complete);
-    return c.future;
+    return clear >= n * 0.1;
   }
 
   ui.Image? cached(AssetKind k, String code) {
@@ -219,8 +143,7 @@ class AssetLibrary {
         final img = await _decode(path, maxSide: screenMaxSide);
         if (img == null) return null;
         _images[path] = img.$1;
-        final kd = await removeDarkBackground(img.$1);
-        if (kd != null) _keyed[path] = kd;
+        if (await detectAlpha(img.$1)) _alpha.add(path);
         _origSize[path] = img.$2;
         return img.$1;
       } catch (_) {
@@ -264,11 +187,7 @@ class AssetLibrary {
       final path = pathFor(r.$1, r.$2);
       if (path == null || _full.containsKey(path)) continue;
       final img = await _decode(path);
-      if (img != null) {
-        _full[path] = img.$1;
-        final kd = await removeDarkBackground(img.$1);
-        if (kd != null) _fullKeyed[path] = kd;
-      }
+      if (img != null) _full[path] = img.$1;
     }
     printMode = true;
   }
@@ -279,10 +198,6 @@ class AssetLibrary {
       i.dispose();
     }
     _full.clear();
-    for (final i in _fullKeyed.values) {
-      i.dispose();
-    }
-    _fullKeyed.clear();
   }
 
   /// بارگذاری همهٔ کدهای لازم؛ فقط وقتی تصویر تازه‌ای واقعاً بارگذاری شد true برمی‌گرداند
