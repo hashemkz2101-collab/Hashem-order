@@ -169,7 +169,9 @@ class LayoutPainter extends CustomPainter {
     final imgPaint = _imgPaint;
     // بدون زمینهٔ سفید: کاشی‌ها نیم‌پیکسل روی هم می‌افتند تا درز بین کاشی‌ها دیده نشود
     final seam = b.noWhite ? 0.5 / scale : 0.0;
-    final img = assets.cached(b.kind, b.code);
+    // نوار بدون زمینه با تصویر زمینه‌تیره: نسخهٔ بدون زمینهٔ مشکی؛ دیگر نیازی به ماسک سفیدی نیست
+    final keyedImg = b.noWhite ? assets.keyedCached(b.kind, b.code) : null;
+    final img = keyedImg ?? assets.cached(b.kind, b.code);
     final m = assets.metrics(b.kind, b.code);
     if (img == null || m == null || m.widthCm <= 0) {
       _missing(canvas, area, b.code);
@@ -223,7 +225,7 @@ class LayoutPainter extends CustomPainter {
         }
       }
 
-      if (b.noWhite) {
+      if (b.noWhite && keyedImg == null) {
         canvas.saveLayer(Rect.fromLTRB((xMin < 0 ? xMin : 0) - 1, -b.thickness - 1, xMax + 1, 1), Paint());
         tiles(imgPaint);
         tiles(_lumaMask);
