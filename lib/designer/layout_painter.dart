@@ -15,6 +15,8 @@ class LayoutPainter extends CustomPainter {
     this.forPrint = false,
     this.repaintKey = 0,
     this.dimOthers = false,
+    this.base,
+    this.layersOnly = false,
   });
 
   final CanvasLayout layout;
@@ -29,6 +31,12 @@ class LayoutPainter extends CustomPainter {
   /// «لایهٔ فعال»: همهٔ ردیف‌ها به‌جز ردیف انتخاب‌شده کم‌رنگ می‌شوند
   final bool dimOthers;
 
+  /// نمایش روی صفحه: تصویر از پیش‌رسم‌شدهٔ لایه‌ها (کاشی‌ها) با کیفیت صفحه؛ به‌جای رسم دوبارهٔ هزاران کاشی در هر فریم
+  final ui.Image? base;
+
+  /// فقط لایه‌ها (پس‌زمینه، تپه‌ها، ابزارها) رسم شود؛ برای ساخت [base]
+  final bool layersOnly;
+
   static final _white = Paint()..color = Colors.white;
   // نمایش روی صفحه با کیفیت سبک (بدون ساخت mipmap)؛ چاپ با کیفیت کامل
   FilterQuality get _quality => forPrint ? FilterQuality.medium : FilterQuality.low;
@@ -40,19 +48,37 @@ class LayoutPainter extends CustomPainter {
     final w = layout.widthCm, h = layout.heightCm;
     final body = Rect.fromLTWH(0, 0, w, h);
     canvas.clipRect(body);
-    if (!forPrint) canvas.drawRect(body, Paint()..color = const Color(0xFFF3F1EC));
+    if (base != null && !forPrint && !layersOnly) {
+      canvas.drawImageRect(base!, Rect.fromLTWH(0, 0, base!.width.toDouble(), base!.height.toDouble()), body,
+          Paint()..filterQuality = FilterQuality.low);
+      if (!dimOthers && selectedTag.isNotEmpty) {
+        // برجسته‌سازی ردیف انتخاب‌شده روی تصویر از پیش‌رسم‌شده
+        for (final b in layout.bands) {
+          if (b.tag.startsWith(selectedTag)) _band(canvas, b);
+        }
+        for (final s in layout.sprites) {
+          if (s.tag.startsWith(selectedTag)) _sprite(canvas, s);
+        }
+      }
+    } else {
+      if (!forPrint) canvas.drawRect(body, Paint()..color = const Color(0xFFF3F1EC));
 
-    for (final f in layout.fills) {
-      _fill(canvas, f);
+      for (final f in layout.fills) {
+        _fill(canvas, f);
+      }
+      for (final fp in layout.fillPaths) {
+        _fillPath(canvas, fp);
+      }
+      for (final b in layout.bands) {
+        _band(canvas, b);
+      }
+      for (final s in layout.sprites) {
+        _sprite(canvas, s);
+      }
     }
-    for (final fp in layout.fillPaths) {
-      _fillPath(canvas, fp);
-    }
-    for (final b in layout.bands) {
-      _band(canvas, b);
-    }
-    for (final s in layout.sprites) {
-      _sprite(canvas, s);
+    if (layersOnly) {
+      canvas.restore();
+      return;
     }
     if (!forPrint && dimOthers && selectedTag.isNotEmpty) {
       canvas.drawRect(body, Paint()..color = const Color(0xB3FFFFFF));
@@ -300,7 +326,8 @@ class LayoutPainter extends CustomPainter {
       selectedTag != old.selectedTag ||
       repaintKey != old.repaintKey ||
       dimOthers != old.dimOthers ||
-      forPrint != old.forPrint;
+      forPrint != old.forPrint ||
+      !identical(base, old.base);
 }
 
 /// رندر تصویر با اندازهٔ واقعی (۹۶ DPI) برای چاپ

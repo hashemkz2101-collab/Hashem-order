@@ -1,5 +1,8 @@
+import 'dart:async';
+import 'dart:ui' as ui;
 // صفحهٔ طراحی لباس — ۱۲ مرحله
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/material.dart';
@@ -1436,6 +1439,98 @@ class _CanvasViewState extends State<_CanvasView> {
   Offset _pan = Offset.zero;
   _CanvasTool _tool0 = _CanvasTool.pan;
 
+  // ---- تصویر از پیش‌رسم‌شدهٔ بوم (کاشی‌ها یک بار رسم می‌شوند؛ جابه‌جایی و زوم فقط همین تصویر را می‌کشد)
+  ui.Image? _base;
+  double _baseScale = 0;
+  String _baseKey = '';
+  Object? _baseLayout;
+  int _baseTick = -1;
+  Timer? _baseTimer;
+  bool _rendering = false;
+  bool _renderAgain = false;
+  double _wantScale = 1;
+
+  @override
+  void dispose() {
+    _baseTimer?.cancel();
+    _base?.dispose();
+    super.dispose();
+  }
+
+  String _keyOf(CanvasLayout l) => '${l.title}|${l.widthCm}x${l.heightCm}';
+
+  /// مقیاس رسم تصویر (پیکسل بر سانتی‌متر): به اندازهٔ نمایش، با سقف حافظه
+  double _renderScaleFor(CanvasLayout l, double shown) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final maxByPixels = math.sqrt(3.0e6 / (l.widthCm * l.heightCm));
+    final maxBySide = 4096 / math.max(l.widthCm, l.heightCm);
+    return math.min(shown * dpr, math.min(maxByPixels, maxBySide)).clamp(0.5, 100).toDouble();
+  }
+
+  /// اگر تصویر قدیمی است یا مقیاس خیلی فرق کرده، رسم دوبارهٔ آن را (با تأخیر کوتاه) زمان‌بندی می‌کند
+  void _scheduleBase(double shown) {
+    final l = widget.layout;
+    if (_base != null && _baseKey != _keyOf(l)) {
+      _base = null; // بوم دیگری (مثلاً پشت بدن) است؛ تا آماده شدن مستقیم رسم می‌شود
+      _baseLayout = null;
+    }
+    final rs = _renderScaleFor(l, shown);
+    final stale = _base == null ||
+        !identical(_baseLayout, l) ||
+        _baseTick != widget.tick ||
+        rs > _baseScale * 1.3 ||
+        rs < _baseScale / 3;
+    if (!stale) return;
+    _wantScale = rs;
+    if (_baseTimer?.isActive ?? false) return;
+    _baseTimer = Timer(Duration(milliseconds: _base == null ? 1 : 90), _renderBase);
+  }
+
+  Future<void> _renderBase() async {
+    if (!mounted) return;
+    if (_rendering) {
+      _renderAgain = true;
+      return;
+    }
+    _rendering = true;
+    final layout = widget.layout;
+    final tick = widget.tick;
+    final scale = _wantScale;
+    try {
+      final w = (layout.widthCm * scale).ceil().clamp(1, 4096);
+      final h = (layout.heightCm * scale).ceil().clamp(1, 4096);
+      final rec = ui.PictureRecorder();
+      final canvas = Canvas(rec);
+      LayoutPainter(layout: layout, assets: widget.assets, scale: scale, layersOnly: true)
+          .paint(canvas, Size(w.toDouble(), h.toDouble()));
+      final pic = rec.endRecording();
+      final img = await pic.toImage(w, h);
+      pic.dispose();
+      if (!mounted) {
+        img.dispose();
+        return;
+      }
+      final old = _base;
+      setState(() {
+        _base = img;
+        _baseScale = scale;
+        _baseKey = _keyOf(layout);
+        _baseLayout = layout;
+        _baseTick = tick;
+      });
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    } catch (_) {
+      // رسم تصویر ناموفق بود: بوم مستقیم رسم می‌شود
+    } finally {
+      _rendering = false;
+      if (mounted && (_renderAgain || !identical(_baseLayout, widget.layout) || _baseTick != widget.tick)) {
+        _renderAgain = false;
+        _baseTimer?.cancel();
+        _baseTimer = Timer(const Duration(milliseconds: 60), _renderBase);
+      }
+    }
+  }
+
   void _setZoom(double z, [Offset? focal, Size? area]) {
     final nz = z.clamp(0.3, 12.0).toDouble();
     setState(() {
@@ -1512,11 +1607,13 @@ class _CanvasViewState extends State<_CanvasView> {
       final scale = fit * _zoom;
       final size = Size(layout.widthCm * scale, layout.heightCm * scale);
       final origin = Offset((c.maxWidth - size.width) / 2, (c.maxHeight - size.height) / 2) + _pan;
+      _scheduleBase(scale);
       final paint = RepaintBoundary(child: CustomPaint(
         size: size,
         painter: LayoutPainter(
           layout: layout,
           assets: widget.assets,
+          base: _base,
           scale: scale,
           selectedTag: widget.selectedTag,
           repaintKey: widget.tick,

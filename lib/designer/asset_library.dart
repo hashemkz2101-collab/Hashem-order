@@ -39,7 +39,7 @@ class AssetLibrary {
   bool printMode = false;
 
   /// بلندترین ضلع نسخهٔ نمایشی
-  static const screenMaxSide = 1024;
+  static const screenMaxSide = 640;
   final Map<String, Future<ui.Image?>> _pending = {};
 
   static Future<AssetLibrary> load(LocalDatabase db) async {
