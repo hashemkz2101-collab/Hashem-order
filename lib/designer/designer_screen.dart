@@ -1080,7 +1080,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
                   style: TextStyle(color: Colors.black54, fontSize: 12)),
             ),
           const SizedBox(height: 6),
-          RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false,
+          RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false, showSource: true,
               selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         ]),
         StageSection(title: 'مثلث پندول (قطعهٔ جدا روی مربع)', children: [
