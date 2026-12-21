@@ -624,10 +624,16 @@ class LayoutEngine {
         final gap = j.tappe1GapMm / 10;
         final cx0 = lowerCx;
         final dx = j.tappe2OffsetXMm.abs() / 10;
-        _tileRow(out, code1, region, mask, cx0, gap, false, 0, 'jigTappe1');
+        // مرکز عمودی گل وسط: وسطِ فضای آزاد بین نزدیک‌ترین ابزارهای بالا و پایین آن (کنار تویی/کنار زیح/کودوک)،
+        // نه وسط کل کادر. فضای آزاد روی عرض خود گل سنجیده می‌شود.
+        var offY = 0.0;
+        final fw = _m(kindOfCode(code1), code1).widthCm / 2;
+        final span = _freeSpan(mask, [cx0 - fw, cx0, cx0 + fw], region.center.dy, region.top, region.bottom);
+        if (span != null) offY = (span.$1 + span.$2) / 2 - region.center.dy;
+        _tileRow(out, code1, region, mask, cx0, gap, false, offY, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
-          _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, 0, 'jigTappe2');
-          _tileRow(out, code2, region, mask, cx0 + dir * 2 * dx, gap, false, 0, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, offY, 'jigTappe2');
+          _tileRow(out, code2, region, mask, cx0 + dir * 2 * dx, gap, false, offY, 'jigTappe2');
         }
       }
     }
@@ -883,6 +889,47 @@ class LayoutEngine {
       poly([w(-b.padStartCut, b.padGapCm), w(len + b.padEndCut, b.padGapCm), w(len, 0), w(0, 0)]);
     }
     return path;
+  }
+
+  /// بازهٔ عمودی آزاد (داخل [mask]) که نقطهٔ [y0] یا نزدیک‌ترین نقطهٔ آزاد به آن را در همهٔ [xs] دربر دارد؛
+  /// مرز بالا و پایین = برخورد به نزدیک‌ترین ابزار. اگر نقطهٔ آزادی نبود null.
+  (double, double)? _freeSpan(Path mask, List<double> xs, double y0, double lo, double hi) {
+    bool free(double y) => xs.every((x) => mask.contains(Offset(x, y)));
+    const step = 0.1;
+    double? seed;
+    for (var d = 0.0; d <= hi - lo + step; d += step) {
+      if (y0 + d <= hi && free(y0 + d)) {
+        seed = y0 + d;
+        break;
+      }
+      if (y0 - d >= lo && free(y0 - d)) {
+        seed = y0 - d;
+        break;
+      }
+    }
+    if (seed == null) return null;
+    double edge(double dir, double limit) {
+      var y = seed!;
+      while (true) {
+        final n = y + dir * step;
+        if ((dir > 0 && n >= limit) || (dir < 0 && n <= limit)) return limit;
+        if (!free(n)) {
+          var a = y, b = n;
+          for (var i = 0; i < 8; i++) {
+            final m = (a + b) / 2;
+            if (free(m)) {
+              a = m;
+            } else {
+              b = m;
+            }
+          }
+          return a;
+        }
+        y = n;
+      }
+    }
+
+    return (edge(-1, lo), edge(1, hi));
   }
 
   /// یک ردیف عمودی تپه با فاصلهٔ ثابت: یک تپه روی مرکز ناحیه (یا نیم‌گام جابه‌جا)، ادامه به بالا و پایین؛
