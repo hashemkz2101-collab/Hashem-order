@@ -627,8 +627,10 @@ class LayoutEngine {
         // مرکز عمودی گل وسط: وسطِ فضای آزاد بین نزدیک‌ترین ابزارهای بالا و پایین آن (کنار تویی/کنار زیح/کودوک)،
         // نه وسط کل کادر. فضای آزاد روی عرض خود گل سنجیده می‌شود.
         var offY = 0.0;
-        final fw = _m(kindOfCode(code1), code1).widthCm / 2;
-        final span = _freeSpan(mask, [cx0 - fw, cx0, cx0 + fw], region.center.dy, region.top, region.bottom);
+        // نمونه‌ها داخل کادر می‌مانند (گل ممکن است به عرض کل کادر باشد و نمونهٔ لبه‌ای روی ابزار کناری بیفتد)
+        final fw = math.min(_m(kindOfCode(code1), code1).widthCm / 2, region.width / 2) * 0.85;
+        final span = _freeSpan(mask, [cx0 - fw, cx0 - fw / 2, cx0, cx0 + fw / 2, cx0 + fw], region.center.dy, region.top, region.bottom) ??
+            _freeSpan(mask, [cx0], region.center.dy, region.top, region.bottom);
         if (span != null) offY = (span.$1 + span.$2) / 2 - region.center.dy;
         _tileRow(out, code1, region, mask, cx0, gap, false, offY, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
