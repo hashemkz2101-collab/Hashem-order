@@ -591,7 +591,21 @@ class LayoutEngine {
         kodokRects.add(side > 0 ? b : Rect.fromLTRB(2 * cx - b.right, b.top, 2 * cx - b.left, b.bottom));
       }
       // تپه‌ها هرگز روی هیچ ابزاری (شکل واقعی نوارها و زمینهٔ سفید فاصله‌ها) نمی‌افتند
+      // قاب تپه‌ها لبهٔ داخلی آخرین ابزار کنار زیح است؛ با کودوک، مسیر آن ابزار عوض می‌شود و ماسک هم همان را دنبال می‌کند
       var mask = poly;
+      final inner = edges.inner;
+      if (inner != null && inner.length >= 2) {
+        Offset sx(Offset o) => side > 0 ? o : Offset(2 * cx - o.dx, o.dy);
+        final fr = Path()..moveTo(sx(inner.first).dx, sx(inner.first).dy);
+        for (final o in inner.skip(1)) {
+          fr.lineTo(sx(o).dx, sx(o).dy);
+        }
+        fr
+          ..lineTo(cx, inner.last.dy)
+          ..lineTo(cx, inner.first.dy)
+          ..close();
+        mask = Path.combine(PathOperation.intersect, mask, fr);
+      }
       for (final b in out.bands) {
         mask = Path.combine(PathOperation.difference, mask, _bandShape(b));
       }
@@ -621,13 +635,13 @@ class LayoutEngine {
   /// ابزارهای تا ابزار مرجع حلقهٔ معمولی‌اند؛ هر کودوک روی گوشهٔ هندسی انتخاب‌شدهٔ ابزار مرجع می‌نشیند و
   /// [kodokWrapCount] ابزار بعدی با موتور اتصال دو ضلع آزاد آن را دنبال می‌کنند (خم خودکار، بدون فاصله) و به
   /// مسیر اصلی (ابزار قرینه) برمی‌گردند. ابزارهای باقی‌مانده لایه‌های هم‌مرکز داخل کودوک‌اند.
-  ({double te, List<KodokPiece> pieces, bool lowerOn}) _jigEdges(
+  ({double te, List<KodokPiece> pieces, bool lowerOn, List<Offset>? inner}) _jigEdges(
       CanvasLayout out, GarmentDesign d, List<Offset> outline, Rect r, double cx, double nOuter) {
     final j = d.jig;
     final rows = [for (final e in j.edgeRows) if (e.enabled) e];
     List<KodokPiece> none() => const <KodokPiece>[];
     if (!(j.kodokEnabled && (j.kodokLower || j.kodokUpper)) || rows.length < 2) {
-      return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false);
+      return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false, inner: null);
     }
     final te = rowsThickness(rows);
     final ins = SnapEngine.insets([for (final e in rows) e.gapMm / 10], [for (final e in rows) rowHeight(e)]);
@@ -697,7 +711,7 @@ class LayoutEngine {
       pieceLayers.add(layersFor(size));
     }
     if (pieces.isEmpty) {
-      return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false);
+      return (te: ringPolygon(out, j.edgeRows, outline, openEdges: {1, 2, 3}), pieces: none(), lowerOn: false, inner: null);
     }
 
     Offset mir(Offset o) => Offset(2 * cx - o.dx, o.dy);
@@ -825,7 +839,29 @@ class LayoutEngine {
         }
       }
     }
-    return (te: te, pieces: pieces, lowerOn: specs.any((e) => e.lower));
+    // لبهٔ داخلی آخرین ابزار کنار زیح (نیمهٔ راست) با همان مسیر دور کودوک‌ها؛ قاب ماسک تپه‌های وسط زیح
+    final innerBase = <Offset>[
+      Offset(cx + nOuter, r.top + te),
+      Offset(r.right - te, r.top + te),
+      Offset(r.right - te, r.bottom - te),
+      Offset(cx, r.bottom - te),
+    ];
+    final innerGrown = [
+      for (var m = 0; m < pieces.length; m++)
+        KodokPiece(
+            anchor: pieces[m].anchor - pieces[m].u * pieceGap[m] - pieces[m].v * pieceGap[m],
+            u: pieces[m].u,
+            v: pieces[m].v,
+            size: math.max(
+                0.05,
+                pieces[m].size +
+                    pieceGap[m] +
+                    te -
+                    anchorInset(pieceSpec[m]) +
+                    (detours.contains(m) ? pieceGap[m] + loopT : 0)))
+    ];
+    final inner = SnapEngine.wrapAll(innerBase, innerGrown);
+    return (te: te, pieces: pieces, lowerOn: specs.any((e) => e.lower), inner: inner);
   }
 
   /// شکل واقعی یک نوار (ذوزنقهٔ گوشه‌دار + زمینهٔ سفید فاصله) در مختصات بوم

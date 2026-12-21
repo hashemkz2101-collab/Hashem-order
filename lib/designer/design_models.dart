@@ -69,7 +69,7 @@ class DecorationRow {
     this.reversed = false,
     this.mirroredH = false,
     this.kajkol = false,
-    this.centerMode = 0,
+    this.centerMode = 1,
     this.kindLocked = false,
   }) : id = id ?? newId();
 
@@ -96,7 +96,7 @@ class DecorationRow {
   /// ردیف کجکول که خودکار پشت طناب گذاشته شده (با تیک کجکول در مرحلهٔ مدل)
   bool kajkol;
 
-  /// فقط برای کپ در جهت افقی: ۰ = عادی، ۱ = یک کپ در مرکز بوم، ۲ = وسط فاصلهٔ بین دو کپ در مرکز بوم
+  /// فقط برای کپ در جهت افقی (پیش‌فرض ۱): ۰ = عادی، ۱ = یک کپ در مرکز بوم، ۲ = وسط فاصلهٔ بین دو کپ در مرکز بوم
   int centerMode;
 
   /// پوشهٔ منبع را کاربر دستی انتخاب کرده؛ با ساخت دوبارهٔ ردیف‌ها از مدل عوض نمی‌شود
@@ -130,7 +130,7 @@ class DecorationRow {
         'reversed': reversed,
         'mirroredH': mirroredH,
         'kajkol': kajkol,
-        'centerMode': centerMode,
+        'capCenter': centerMode,
         'kindLocked': kindLocked,
       };
 
@@ -145,7 +145,7 @@ class DecorationRow {
         reversed: bb(j['reversed']),
         mirroredH: bb(j['mirroredH']),
         kajkol: bb(j['kajkol']),
-        centerMode: ii(j['centerMode']),
+        centerMode: j.containsKey('capCenter') ? ii(j['capCenter']) : 1,
         kindLocked: bb(j['kindLocked']),
       );
 
