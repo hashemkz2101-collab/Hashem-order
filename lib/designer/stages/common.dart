@@ -309,6 +309,7 @@ class RowsEditor extends StatelessWidget {
     this.advanced = false,
     this.gapLabel = 'فاصله از قبلی',
     this.allowCap = true,
+    this.showSource,
     this.maxRows,
     this.selectedId = '',
     this.onSelect,
@@ -323,6 +324,9 @@ class RowsEditor extends StatelessWidget {
   final bool advanced;
   final String gapLabel;
   final bool allowCap;
+
+  /// نمایش آچار منبع تصویر؛ پیش‌فرض همان [allowCap]
+  final bool? showSource;
   final int? maxRows;
   final String selectedId;
   final ValueChanged<String>? onSelect;
@@ -456,7 +460,7 @@ class RowsEditor extends StatelessWidget {
                     },
               icon: Icon(Icons.flip, size: 18, color: r.reversed ? Colors.deepPurple : null),
             ),
-          if (allowCap)
+          if (showSource ?? allowCap)
             SourceMenu(
               kind: r.kind,
               enabled: !locked,

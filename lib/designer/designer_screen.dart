@@ -989,7 +989,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
         CapCenterButtons(rows: t.daman, onChanged: () => _changed()),
       ]),
       StageSection(title: 'رکب (ابزارها عمودی، از کنار زیح به بیرون؛ چپ و راست قرینه)', children: [
-        RowsEditor(rows: rk.rows, onChanged: () => _changed(), advanced: true, allowCap: false,
+        RowsEditor(rows: rk.rows, onChanged: () => _changed(), advanced: true, allowCap: false, showSource: true,
             gapLabel: 'فاصله افقی', maxRows: 12,
             allowMirror: true,
             selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
