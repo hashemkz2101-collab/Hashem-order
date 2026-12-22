@@ -24,13 +24,16 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path windows)) {
-            flutter create --platforms=windows --project-name hashem_order --org ir.hashem .
+            # project-name باید دقیقاً با name: در pubspec.yaml یکی باشد (hashem_order)،
+            # وگرنه کد تولیدشدهٔ ویندوز با پروژهٔ دارت هم‌خوان نمی‌شود؛ فقط نام نمایشی پایین‌تر عوض می‌شود.
+            flutter create --platforms=windows --project-name hashem_order --org ir.kodel .
           }
           $main = 'windows/runner/main.cpp'
           (Get-Content $main -Raw) `
-            -replace 'L"hashem_order"', 'L"Hashem Order"' `
+            -replace 'L"hashem_order"', 'L"Kodel Order"' `
             -replace 'Win32Window::Size size\(1280, 720\)', 'Win32Window::Size size(1400, 860)' |
             Set-Content $main -Encoding utf8
+          Copy-Item 'assets/brand/kodel_app_icon.ico' 'windows/runner/resources/app_icon.ico' -Force
 
       - name: Install packages
         run: flutter pub get
@@ -41,8 +44,16 @@ jobs:
       - name: Build
         run: flutter build windows --release
 
+      - name: Rename executable
+        shell: pwsh
+        run: |
+          $dir = 'build/windows/x64/runner/Release'
+          if (Test-Path "$dir/hashem_order.exe") {
+            Rename-Item "$dir/hashem_order.exe" 'KodelOrder.exe'
+          }
+
       - name: Upload app
         uses: actions/upload-artifact@v4
         with:
-          name: HashemOrder-windows
+          name: KodelOrder-windows
           path: build/windows/x64/runner/Release/

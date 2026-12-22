@@ -1,5 +1,5 @@
 name: hashem_order
-description: "ثبت سفارش هاشم — نسخهٔ آفلاین ویندوز"
+description: "ثبت سفارش کودل (Kodel Order) — نسخهٔ آفلاین ویندوز"
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -26,6 +26,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/brand/kodel_app_icon.png
+    - assets/brand/kodel_login_background.png
   fonts:
     - family: Vazirmatn
       fonts:

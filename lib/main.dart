@@ -25,8 +25,11 @@ Future<void> main() async {
 ThemeData buildTheme() {
   final scheme = ColorScheme.fromSeed(
     seedColor: Brand.primary,
+    brightness: Brightness.light,
     primary: Brand.primary,
     secondary: Brand.secondary,
+    onSecondary: Brand.primaryDark,
+    tertiary: Brand.tertiary,
     surface: Brand.surface,
   );
   return ThemeData(
@@ -34,8 +37,63 @@ ThemeData buildTheme() {
     colorScheme: scheme,
     fontFamily: 'Vazirmatn',
     scaffoldBackgroundColor: Brand.surface,
-    inputDecorationTheme: const InputDecorationTheme(
-      border: OutlineInputBorder(),
+    appBarTheme: AppBarTheme(
+      backgroundColor: Brand.appBarColor,
+      foregroundColor: Colors.white,
+      iconTheme: const IconThemeData(color: Colors.white),
+      actionsIconTheme: const IconThemeData(color: Colors.white),
+      elevation: 0,
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: Brand.appBarColor,
+      selectedIconTheme: IconThemeData(color: Brand.secondary),
+      selectedLabelTextStyle: TextStyle(
+        color: Brand.secondary,
+        fontWeight: FontWeight.bold,
+      ),
+      unselectedIconTheme: const IconThemeData(color: Colors.white70),
+      unselectedLabelTextStyle: const TextStyle(color: Colors.white70),
+      useIndicator: true,
+      indicatorColor: Brand.secondary.withValues(alpha: 0.18),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: Brand.secondary,
+        foregroundColor: Brand.primaryDark,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Brand.secondary,
+        foregroundColor: Brand.primaryDark,
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: Brand.secondary,
+      unselectedLabelColor: Colors.white70,
+      indicatorColor: Brand.secondary,
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: Brand.secondary,
+      foregroundColor: Brand.primaryDark,
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: Brand.secondary),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? Brand.secondary : null,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected)
+            ? Brand.secondary.withValues(alpha: 0.5)
+            : null,
+      ),
+    ),
+    cardTheme: const CardThemeData(elevation: 1, margin: EdgeInsets.zero),
+    inputDecorationTheme: InputDecorationTheme(
+      border: const OutlineInputBorder(),
+      focusedBorder: OutlineInputBorder(
+        borderSide: BorderSide(color: Brand.primary, width: 1.6),
+      ),
       isDense: true,
     ),
   );
@@ -59,13 +117,17 @@ class HashemOrderApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      builder: (context, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
+      builder: (context, child) =>
+          Directionality(textDirection: TextDirection.rtl, child: child!),
       home: startupError != null || state == null
           ? Scaffold(
               body: Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text('راه‌اندازی دیتابیس محلی ممکن نشد:\n$startupError', textAlign: TextAlign.center),
+                  child: Text(
+                    'راه‌اندازی دیتابیس محلی ممکن نشد:\n$startupError',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             )

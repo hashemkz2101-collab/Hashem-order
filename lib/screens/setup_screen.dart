@@ -40,7 +40,11 @@ class _SetupScreenState extends State<SetupScreen> {
       return;
     }
     if (!RegExp(r'^[0-9A-Za-z]{1,6}$').hasMatch(_code.text.trim())) {
-      showMessage(context, 'کد شعبه فقط عدد یا حروف لاتین و حداکثر ۶ نویسه باشد.', error: true);
+      showMessage(
+        context,
+        'کد شعبه فقط عدد یا حروف لاتین و حداکثر ۶ نویسه باشد.',
+        error: true,
+      );
       return;
     }
     if (_pass.text != _pass2.text) {
@@ -72,63 +76,111 @@ class _SetupScreenState extends State<SetupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text('راه‌اندازی ${Brand.appTitle}',
-                        style: Theme.of(context).textTheme.headlineSmall, textAlign: TextAlign.center),
-                    const SizedBox(height: 6),
-                    const Text('این نسخه کاملاً آفلاین است و به فعال‌سازی یا اینترنت نیاز ندارد.',
-                        textAlign: TextAlign.center, style: TextStyle(color: Colors.grey)),
-                    const SizedBox(height: 20),
-                    Text('اطلاعات شعبه', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    TextField(controller: _complex, decoration: const InputDecoration(labelText: 'نام مجموعه')),
-                    const SizedBox(height: 10),
-                    TextField(controller: _branch, decoration: const InputDecoration(labelText: 'نام شعبه *')),
-                    const SizedBox(height: 10),
-                    TextField(
+      body: BrandBackground(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'راه‌اندازی ${Brand.appTitle}',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'این نسخه کاملاً آفلاین است و به فعال‌سازی یا اینترنت نیاز ندارد.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'اطلاعات شعبه',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _complex,
+                        decoration: const InputDecoration(
+                          labelText: 'نام مجموعه',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _branch,
+                        decoration: const InputDecoration(
+                          labelText: 'نام شعبه *',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
                         controller: _code,
                         textDirection: TextDirection.ltr,
                         decoration: const InputDecoration(
-                            labelText: 'کد شعبه *', helperText: 'پیشوند شمارهٔ فاکتورها؛ مثلاً 15')),
-                    const SizedBox(height: 10),
-                    TextField(controller: _phone, decoration: const InputDecoration(labelText: 'تلفن شعبه')),
-                    const SizedBox(height: 20),
-                    Text('حساب مدیر', style: Theme.of(context).textTheme.titleMedium),
-                    const SizedBox(height: 8),
-                    TextField(
+                          labelText: 'کد شعبه *',
+                          helperText: 'پیشوند شمارهٔ فاکتورها؛ مثلاً 15',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _phone,
+                        decoration: const InputDecoration(
+                          labelText: 'تلفن شعبه',
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      Text(
+                        'حساب مدیر',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
                         controller: _admin,
                         textDirection: TextDirection.ltr,
-                        decoration: const InputDecoration(labelText: 'نام کاربری مدیر')),
-                    const SizedBox(height: 10),
-                    TextField(controller: _adminName, decoration: const InputDecoration(labelText: 'نام نمایشی')),
-                    const SizedBox(height: 10),
-                    TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'نام کاربری مدیر',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _adminName,
+                        decoration: const InputDecoration(
+                          labelText: 'نام نمایشی',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
                         controller: _pass,
                         obscureText: true,
-                        decoration: const InputDecoration(labelText: 'رمز عبور (حداقل ۴ نویسه)')),
-                    const SizedBox(height: 10),
-                    TextField(
+                        decoration: const InputDecoration(
+                          labelText: 'رمز عبور (حداقل ۴ نویسه)',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
                         controller: _pass2,
                         obscureText: true,
-                        decoration: const InputDecoration(labelText: 'تکرار رمز عبور'),
-                        onSubmitted: (_) => _save()),
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: _busy ? null : _save,
-                      icon: const Icon(Icons.check),
-                      label: Text(_busy ? 'در حال راه‌اندازی…' : 'ذخیره و راه‌اندازی'),
-                    ),
-                  ],
+                        decoration: const InputDecoration(
+                          labelText: 'تکرار رمز عبور',
+                        ),
+                        onSubmitted: (_) => _save(),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _save,
+                        icon: const Icon(Icons.check),
+                        label: Text(
+                          _busy ? 'در حال راه‌اندازی…' : 'ذخیره و راه‌اندازی',
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
