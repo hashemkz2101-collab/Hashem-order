@@ -763,8 +763,12 @@ class LocalDatabase {
     } catch (_) {
       throw AppException('فایل پشتیبان معتبر نیست.');
     }
-    if (data['app'] != Brand.latinName || data['tables'] is! Map) {
+    if (!Brand.backupAppIds.contains(data['app']) || data['tables'] is! Map) {
       throw AppException('این فایل پشتیبانِ این برنامه نیست.');
+    }
+    final fileSchema = data['schema'];
+    if (fileSchema is int && fileSchema > schemaVersion) {
+      throw AppException('این پشتیبان با نسخهٔ جدیدتری از برنامه ساخته شده؛ برنامه را به‌روز کنید.');
     }
     final tables = Map<String, dynamic>.from(data['tables'] as Map);
     if ((tables['users'] as List?)?.isEmpty ?? true) {

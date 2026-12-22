@@ -19,6 +19,10 @@ class Brand {
   static const String dataFolder = 'HashemOrder';
   static const String backupPrefix = 'hashem-backup';
 
+  /// نام‌هایی که در سرآیند فایل پشتیبان پذیرفته می‌شوند: پشتیبان‌های قدیمی با نام قبلی برنامه
+  /// ساخته شده‌اند و با تغییر نام برند نباید رد شوند.
+  static const List<String> backupAppIds = ['Kodel Order', 'Hashem Order'];
+
   static const String iconAsset = 'assets/brand/kodel_app_icon.png';
   static const String loginBackgroundAsset =
       'assets/brand/kodel_login_background.png';
