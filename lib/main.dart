@@ -68,9 +68,12 @@ ThemeData buildTheme() {
         foregroundColor: Brand.primaryDark,
       ),
     ),
+    // تب‌های برنامه (مثل تنظیمات) روی پس‌زمینهٔ روشن صفحه هستند، نه روی نوار تیرهٔ بالا؛
+    // پس رنگ تب غیرفعال باید برای زمینهٔ روشن خوانا باشد، نه سفیدِ کم‌رنگ (که روی زمینهٔ
+    // روشن تقریباً نامرئی می‌شود و باعث می‌شد خیلی از زبانه‌ها «گم» به نظر برسند).
     tabBarTheme: TabBarThemeData(
-      labelColor: Brand.secondary,
-      unselectedLabelColor: Colors.white70,
+      labelColor: Brand.primary,
+      unselectedLabelColor: Colors.black54,
       indicatorColor: Brand.secondary,
     ),
     floatingActionButtonTheme: FloatingActionButtonThemeData(
