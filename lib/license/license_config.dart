@@ -5,7 +5,7 @@ class LicenseConfig {
   /// --dart-define=LICENSE_SERVER=https://... عوض کرد.
   static const String serverUrl = String.fromEnvironment(
     'LICENSE_SERVER',
-    defaultValue: 'https://license.mahroch.ir',
+    defaultValue: 'https://mahroch.ir/kodel-order',
   );
 
   /// کلید عمومی Ed25519 ریشه (Base64، ۳۲ بایت)
