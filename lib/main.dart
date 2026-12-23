@@ -4,6 +4,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'brand.dart';
 import 'core/app_state.dart';
 import 'data/database.dart';
+import 'license/license_gate.dart';
+import 'license/license_service.dart';
+import 'screens/license_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/setup_screen.dart';
 import 'screens/shell_screen.dart';
@@ -12,14 +15,19 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Object? startupError;
   AppState? state;
+  LicenseService? license;
   try {
     final db = await LocalDatabase.open();
     state = AppState(db);
     await state.load();
+    // لایسنس کاملاً جدا از دیتابیس است؛ خطای آن هرگز به داده‌ها آسیب نمی‌زند
+    license = LicenseService();
+    await license.init();
+    LicenseHolder.service = license;
   } catch (e) {
     startupError = e;
   }
-  runApp(HashemOrderApp(state: state, startupError: startupError));
+  runApp(HashemOrderApp(state: state, license: license, startupError: startupError));
 }
 
 ThemeData buildTheme() {
@@ -103,8 +111,9 @@ ThemeData buildTheme() {
 }
 
 class HashemOrderApp extends StatelessWidget {
-  const HashemOrderApp({super.key, required this.state, this.startupError});
+  const HashemOrderApp({super.key, required this.state, this.license, this.startupError});
   final AppState? state;
+  final LicenseService? license;
   final Object? startupError;
 
   @override
@@ -122,7 +131,7 @@ class HashemOrderApp extends StatelessWidget {
       ],
       builder: (context, child) =>
           Directionality(textDirection: TextDirection.rtl, child: child!),
-      home: startupError != null || state == null
+      home: startupError != null || state == null || license == null
           ? Scaffold(
               body: Center(
                 child: Padding(
@@ -134,7 +143,7 @@ class HashemOrderApp extends StatelessWidget {
                 ),
               ),
             )
-          : RootGate(state: state!),
+          : LicenseGate(service: license!, db: state!.db, child: RootGate(state: state!)),
     );
   }
 }
