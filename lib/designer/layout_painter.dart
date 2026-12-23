@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'asset_library.dart';
+import 'design_models.dart';
 import 'layout_engine.dart';
 
 class LayoutPainter extends CustomPainter {
