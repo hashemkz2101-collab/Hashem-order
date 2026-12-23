@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 // صفحهٔ طراحی لباس — ۱۲ مرحله
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -47,6 +49,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
   bool _dirty = false;
   bool _advanced = false;
   String _selected = '';
+  String _selPng = '';
   int _paintTick = 0;
 
   @override
@@ -1254,14 +1257,93 @@ class _DesignerScreenState extends State<DesignerScreen> {
     ];
   }
 
+  /// پاک‌کن‌ها و PNG‌های این بوم را به چیدمان وصل می‌کند
+  CanvasLayout _attach(CanvasLayout l) {
+    l.erasures = [for (final e in d.erasures) if (e.canvas == l.title) e];
+    l.pngs = [for (final g in d.pngs) if (g.canvas == l.title) g];
+    final a = _assets;
+    if (a != null) {
+      for (final g in l.pngs) {
+        if (a.png(g.id) == null) {
+          a.loadPng(g.id, base64Decode(g.b64)).then((ok) {
+            if (ok && mounted) setState(() => _paintTick++);
+          });
+        }
+      }
+    }
+    return l;
+  }
+
+  Future<void> _ensurePngs() async {
+    final a = _assets;
+    if (a == null) return;
+    for (final g in d.pngs) {
+      await a.loadPng(g.id, base64Decode(g.b64));
+    }
+  }
+
+  String _layerLabel(String layer) {
+    const fixed = {
+      'jig': 'جیگ (همهٔ ابزارها)',
+      'jig.tahi': 'تویی',
+      'jig.tahiSide': 'ابزارهای کنار تویی',
+      'jig.edge': 'ابزارهای کنار زیح',
+      'jig.zih': 'تپهٔ اصلی زیح',
+      'rekab': 'رکب',
+      'daman': 'دامن',
+      'pendol.triangle': 'مثلث پندول',
+      'pendol.square': 'مربع جیب (با کودوک‌ها)',
+      'back.collar': 'ابزارهای یقهٔ پشت',
+      'jantak': 'جان‌تک',
+      'vol': 'ول',
+      'misc': 'سایر',
+    };
+    final f = fixed[layer];
+    if (f != null) return f;
+    if (layer.startsWith('png:')) {
+      final i = d.pngs.indexWhere((g) => g.layer == layer);
+      return 'تصویر PNG ${i + 1}';
+    }
+    final r = DesignerLogic.rowById(d, layer);
+    if (r != null) return 'ابزار ${r.code}';
+    return layer;
+  }
+
+  Future<void> _addPng(CanvasLayout l) async {
+    final f = await openFile(acceptedTypeGroups: const [
+      XTypeGroup(label: 'PNG', extensions: ['png', 'PNG']),
+    ]);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    final a = _assets;
+    if (a == null) return;
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final ok = await a.loadPng(id, bytes);
+    if (!ok) {
+      if (mounted) showMessage(context, 'این فایل PNG خوانده نشد.', error: true);
+      return;
+    }
+    _changed(() {
+      d.pngs.add(PngItem(
+        id: id,
+        canvas: l.title,
+        b64: base64Encode(bytes),
+        x: l.widthCm / 2,
+        y: l.heightCm / 2,
+        widthCm: math.min(l.widthCm / 3, 10.0),
+      ));
+      _selPng = id;
+    });
+  }
+
   Map<String, CanvasLayout> _allLayouts() {
     final e = _engine;
-    final m = <String, CanvasLayout>{'sleeve': e.stackSection(d.sleeve, 'آستین')};
+    final m = <String, CanvasLayout>{'sleeve': _attach(e.stackSection(d.sleeve, 'آستین'))};
     if (d.sizes.computerPrint) {
-      m['pants'] = e.stackSection(d.pants, 'شلوار');
-      m['front'] = e.front(d);
-      m['back'] = e.back(d);
-      m['tak'] = e.stackSection(d.tak, 'تک');
+      m['pants'] = _attach(e.stackSection(d.pants, 'شلوار'));
+      m['front'] = _attach(e.front(d));
+      m['back'] = _attach(e.back(d));
+      m['tak'] = _attach(e.stackSection(d.tak, 'تک'));
     }
     return m;
   }
@@ -1276,6 +1358,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
       showMessage(context, 'عرض کاغذ رول را در مرحلهٔ بازبینی وارد کنید.', error: true);
       return;
     }
+    await _ensurePngs();
     final path = await guard(
       context,
       () => PrintExport.exportCombinedRoll(
@@ -1358,6 +1441,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
       default:
         l = e.front(d);
     }
+    _attach(l);
     return Column(children: [
       Padding(
         padding: const EdgeInsets.all(8),
@@ -1372,6 +1456,23 @@ class _DesignerScreenState extends State<DesignerScreen> {
             layout: l,
             assets: a,
             selectedTag: _selected,
+            selectedPng: _selPng,
+            layerLabel: _layerLabel,
+            onStroke: (st) => _changed(() => d.erasures.add(st)),
+            onUndoStroke: (layer) => _changed(() {
+              final i = d.erasures.lastIndexWhere((e) => e.canvas == l.title && e.layer == layer);
+              if (i >= 0) d.erasures.removeAt(i);
+            }),
+            onClearStrokes: (layer) => _changed(() => d.erasures.removeWhere((e) => e.canvas == l.title && e.layer == layer)),
+            onAddPng: () => _addPng(l),
+            onSelectPng: (id) => setState(() => _selPng = id),
+            onPngChanged: () => _changed(() {}),
+            onPngDelete: (id) => _changed(() {
+              d.pngs.removeWhere((g) => g.id == id);
+              d.erasures.removeWhere((e) => e.layer == 'png:$id');
+              _assets?.dropPng(id);
+              if (_selPng == id) _selPng = '';
+            }),
             onDragCm: drag,
             tick: _paintTick,
             onPick: (tag) => setState(() => _selected = tag),
@@ -1401,7 +1502,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
   }
 }
 
-enum _CanvasTool { pan, select, layer, mirror, erase }
+enum _CanvasTool { pan, select, layer, mirror, delete, erase }
 
 /// نمایش بوم با زوم (غلتک موس) و جابجایی؛ نوار ابزار سمت چپ مثل برنامهٔ قبلی
 class _CanvasView extends StatefulWidget {
@@ -1414,6 +1515,15 @@ class _CanvasView extends StatefulWidget {
     this.onPick,
     this.onErase,
     this.onMirror,
+    this.selectedPng = '',
+    this.layerLabel,
+    this.onStroke,
+    this.onUndoStroke,
+    this.onClearStrokes,
+    this.onAddPng,
+    this.onSelectPng,
+    this.onPngChanged,
+    this.onPngDelete,
   });
   final CanvasLayout layout;
   final AssetLibrary assets;
@@ -1430,6 +1540,16 @@ class _CanvasView extends StatefulWidget {
   /// آینه: (تگ، ردیف عمودی است؟)
   final void Function(String tag, bool vertical)? onMirror;
 
+  final String selectedPng;
+  final String Function(String layer)? layerLabel;
+  final void Function(EraseStroke)? onStroke;
+  final void Function(String layer)? onUndoStroke;
+  final void Function(String layer)? onClearStrokes;
+  final VoidCallback? onAddPng;
+  final void Function(String id)? onSelectPng;
+  final VoidCallback? onPngChanged;
+  final void Function(String id)? onPngDelete;
+
   @override
   State<_CanvasView> createState() => _CanvasViewState();
 }
@@ -1438,6 +1558,11 @@ class _CanvasViewState extends State<_CanvasView> {
   double _zoom = 1;
   Offset _pan = Offset.zero;
   _CanvasTool _tool0 = _CanvasTool.pan;
+  String _activeLayer = '';
+  bool _eraserRound = true;
+  double _eraserCm = 2;
+  EraseStroke? _live;
+  String _dragPng = '';
 
   // ---- تصویر از پیش‌رسم‌شدهٔ بوم (کاشی‌ها یک بار رسم می‌شوند؛ جابه‌جایی و زوم فقط همین تصویر را می‌کشد)
   ui.Image? _base;
@@ -1531,6 +1656,167 @@ class _CanvasViewState extends State<_CanvasView> {
     }
   }
 
+  PngItem? _pngAt(Offset p) {
+    for (final g in widget.layout.pngs.reversed) {
+      final sz = widget.assets.pngSize(g.id);
+      if (sz == null || sz.width <= 0) continue;
+      final h = g.widthCm * sz.height / sz.width;
+      final a = -g.rotationDeg * math.pi / 180;
+      final dx = p.dx - g.x, dy = p.dy - g.y;
+      final lx = dx * math.cos(a) - dy * math.sin(a);
+      final ly = dx * math.sin(a) + dy * math.cos(a);
+      if (lx.abs() <= g.widthCm / 2 && ly.abs() <= h / 2) return g;
+    }
+    return null;
+  }
+
+  String? _layerAtPoint(Offset p) {
+    final g = _pngAt(p);
+    if (g != null) return g.layer;
+    return layerAt(widget.layout, p);
+  }
+
+  List<String> get _layerNames => [...widget.layout.layerOrder, for (final g in widget.layout.pngs) g.layer];
+
+  String _labelOf(String l) => widget.layerLabel?.call(l) ?? l;
+
+  void _beginStroke(Offset p) {
+    if (_activeLayer.isEmpty || !_layerNames.contains(_activeLayer)) {
+      final l = _layerAtPoint(p);
+      if (l == null) return;
+      setState(() => _activeLayer = l);
+    }
+    setState(() => _live = EraseStroke(
+        canvas: widget.layout.title, layer: _activeLayer, round: _eraserRound, sizeCm: _eraserCm, pts: [p]));
+  }
+
+  void _extendStroke(Offset p) {
+    final st = _live;
+    if (st == null) return;
+    if ((p - st.pts.last).distance < math.max(0.1, st.sizeCm / 8)) return;
+    setState(() => st.pts.add(p));
+  }
+
+  void _endStroke() {
+    final st = _live;
+    if (st == null) return;
+    setState(() => _live = null);
+    widget.onStroke?.call(st);
+  }
+
+  void _png(void Function(PngItem g) f) {
+    final g = widget.layout.pngs.where((e) => e.id == widget.selectedPng).firstOrNull;
+    if (g == null) return;
+    f(g);
+    widget.onPngChanged?.call();
+  }
+
+  Widget _strip() {
+    final tool = _tool0;
+    final names = _layerNames;
+    final active = names.contains(_activeLayer) ? _activeLayer : null;
+    final rows = <Widget>[];
+    if (tool == _CanvasTool.layer || tool == _CanvasTool.erase) {
+      final seen = <String, int>{};
+      rows.add(Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const Text('لایهٔ فعال:', style: TextStyle(fontSize: 12)),
+        DropdownButton<String>(
+          value: active,
+          hint: const Text('انتخاب لایه (یا کلیک روی بوم)', style: TextStyle(fontSize: 12)),
+          isDense: true,
+          items: [
+            for (final n in names)
+              DropdownMenuItem(value: n, child: Text(() {
+                final t = _labelOf(n);
+                final c = (seen[t] = (seen[t] ?? 0) + 1);
+                return c > 1 ? '$t ($c)' : t;
+              }(), style: const TextStyle(fontSize: 12))),
+          ],
+          onChanged: (v) => setState(() => _activeLayer = v ?? ''),
+        ),
+        if (tool == _CanvasTool.erase) ...[
+          ChoiceChip(label: const Text('گرد'), selected: _eraserRound, onSelected: (_) => setState(() => _eraserRound = true)),
+          ChoiceChip(label: const Text('مربعی'), selected: !_eraserRound, onSelected: (_) => setState(() => _eraserRound = false)),
+          const Text('اندازه:', style: TextStyle(fontSize: 12)),
+          SizedBox(
+            width: 160,
+            child: Slider(
+              value: _eraserCm.clamp(0.2, 20).toDouble(),
+              min: 0.2,
+              max: 20,
+              onChanged: (v) => setState(() => _eraserCm = double.parse(v.toStringAsFixed(1))),
+            ),
+          ),
+          Text('${faDigits(fmtNum(_eraserCm))} سانتی‌متر', style: const TextStyle(fontSize: 12)),
+          TextButton.icon(
+            onPressed: active == null ? null : () => widget.onUndoStroke?.call(active),
+            icon: const Icon(Icons.undo, size: 16),
+            label: const Text('برگرداندن آخرین پاک‌کردن'),
+          ),
+          TextButton.icon(
+            onPressed: active == null ? null : () => widget.onClearStrokes?.call(active),
+            icon: const Icon(Icons.restore, size: 16),
+            label: const Text('بازگردانی لایه'),
+          ),
+        ],
+      ]));
+    }
+    final g = widget.layout.pngs.where((e) => e.id == widget.selectedPng).firstOrNull;
+    if (g != null) {
+      rows.add(Wrap(spacing: 4, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        const Text('تصویر PNG:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+        IconButton(
+            tooltip: 'چرخش ۴۵ درجه به چپ',
+            icon: const Icon(Icons.rotate_left),
+            onPressed: () => _png((g) => g.rotationDeg = (g.rotationDeg - 45 + 360) % 360)),
+        IconButton(
+            tooltip: 'چرخش ۴۵ درجه به راست',
+            icon: const Icon(Icons.rotate_right),
+            onPressed: () => _png((g) => g.rotationDeg = (g.rotationDeg + 45) % 360)),
+        Text('${faDigits('${g.rotationDeg}')}°', style: const TextStyle(fontSize: 12)),
+        IconButton(
+            tooltip: 'آینهٔ افقی (نسبت به خط عمودی وسط بوم)',
+            icon: const Icon(Icons.flip),
+            onPressed: () => _png((g) {
+                  g.x = widget.layout.widthCm - g.x;
+                  g.rotationDeg = (360 - g.rotationDeg) % 360;
+                  g.flipH = !g.flipH;
+                })),
+        IconButton(
+            tooltip: 'آینهٔ عمودی (نسبت به خط افقی وسط بوم)',
+            icon: Transform.rotate(angle: math.pi / 2, child: const Icon(Icons.flip)),
+            onPressed: () => _png((g) {
+                  g.y = widget.layout.heightCm - g.y;
+                  g.rotationDeg = (360 - g.rotationDeg) % 360;
+                  g.flipV = !g.flipV;
+                })),
+        const Text('عرض:', style: TextStyle(fontSize: 12)),
+        SizedBox(
+          width: 150,
+          child: Slider(
+            value: g.widthCm.clamp(0.5, math.max(1.0, widget.layout.widthCm * 2)).toDouble(),
+            min: 0.5,
+            max: math.max(1.0, widget.layout.widthCm * 2),
+            onChanged: (v) => _png((g) => g.widthCm = double.parse(v.toStringAsFixed(1))),
+          ),
+        ),
+        Text('${faDigits(fmtNum(g.widthCm))} سانتی‌متر', style: const TextStyle(fontSize: 12)),
+        IconButton(
+            tooltip: 'حذف تصویر',
+            icon: const Icon(Icons.delete_outline, color: Colors.red),
+            onPressed: () => widget.onPngDelete?.call(g.id)),
+      ]));
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 6, left: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.black12)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
+    );
+  }
+
   void _setZoom(double z, [Offset? focal, Size? area]) {
     final nz = z.clamp(0.3, 12.0).toDouble();
     setState(() {
@@ -1593,7 +1879,10 @@ class _CanvasViewState extends State<_CanvasView> {
           if (widget.onMirror != null)
             _tool(Icons.flip, 'آینه', () => setState(() => _tool0 = _CanvasTool.mirror), active: tool == _CanvasTool.mirror),
           if (widget.onErase != null)
+            _tool(Icons.delete_outline, 'حذف ردیف', () => setState(() => _tool0 = _CanvasTool.delete), active: tool == _CanvasTool.delete),
+          if (widget.onStroke != null)
             _tool(Icons.auto_fix_normal, 'پاک‌کن', () => setState(() => _tool0 = _CanvasTool.erase), active: tool == _CanvasTool.erase),
+          if (widget.onAddPng != null) _tool(Icons.add_photo_alternate, 'افزودن PNG', () => widget.onAddPng!()),
           const Divider(height: 10),
           _tool(Icons.add, 'زوم +', () => _setZoom(_zoom * 1.25)),
           _tool(Icons.remove, 'زوم −', () => _setZoom(_zoom / 1.25)),
@@ -1618,6 +1907,9 @@ class _CanvasViewState extends State<_CanvasView> {
           selectedTag: widget.selectedTag,
           repaintKey: widget.tick,
           dimOthers: tool == _CanvasTool.layer,
+          activeLayer: _layerNames.contains(_activeLayer) ? _activeLayer : '',
+          selectedPng: widget.selectedPng,
+          liveStroke: _live,
         ),
       ));
       final area = Size(c.maxWidth, c.maxHeight);
@@ -1637,14 +1929,35 @@ class _CanvasViewState extends State<_CanvasView> {
 
       void onTap(Offset local) {
         if (tool == _CanvasTool.pan) return;
-        final tag = tagAt(layout, (local - origin) / scale);
+        final pt = (local - origin) / scale;
+        if (tool == _CanvasTool.erase) {
+          _beginStroke(pt);
+          _endStroke();
+          return;
+        }
+        if (tool == _CanvasTool.select || tool == _CanvasTool.layer) {
+          final g = _pngAt(pt);
+          if (g != null) {
+            widget.onSelectPng?.call(g.id);
+            if (tool == _CanvasTool.layer) setState(() => _activeLayer = g.layer);
+            return;
+          }
+          if (widget.selectedPng.isNotEmpty) widget.onSelectPng?.call('');
+          if (tool == _CanvasTool.layer) {
+            final l = layerAt(layout, pt);
+            if (l != null) setState(() => _activeLayer = l);
+          }
+        }
+        final tag = tagAt(layout, pt);
         if (tag == null) return;
         switch (tool) {
           case _CanvasTool.select:
           case _CanvasTool.layer:
             widget.onPick?.call(tag);
-          case _CanvasTool.erase:
+          case _CanvasTool.delete:
             widget.onErase?.call(tag);
+          case _CanvasTool.erase:
+            break;
           case _CanvasTool.mirror:
             final b = bandOf(tag);
             final vertical = b != null && (b.b.dy - b.a.dy).abs() > (b.b.dx - b.a.dx).abs();
@@ -1665,8 +1978,35 @@ class _CanvasViewState extends State<_CanvasView> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => onTap(d.localPosition),
+            onPanStart: (dt) {
+              final pt = (dt.localPosition - origin) / scale;
+              if (tool == _CanvasTool.erase) {
+                _beginStroke(pt);
+              } else if (tool == _CanvasTool.select) {
+                final g = _pngAt(pt);
+                _dragPng = g?.id ?? '';
+                if (g != null) widget.onSelectPng?.call(g.id);
+              }
+            },
+            onPanEnd: (_) {
+              _dragPng = '';
+              if (tool == _CanvasTool.erase) _endStroke();
+            },
+            onPanCancel: () {
+              _dragPng = '';
+              if (tool == _CanvasTool.erase) _endStroke();
+            },
             onPanUpdate: (dt) {
-              if (moves) {
+              if (tool == _CanvasTool.erase) {
+                _extendStroke((dt.localPosition - origin) / scale);
+              } else if (_dragPng.isNotEmpty) {
+                final g = layout.pngs.where((e) => e.id == _dragPng).firstOrNull;
+                if (g != null) {
+                  g.x += dt.delta.dx / scale;
+                  g.y += dt.delta.dy / scale;
+                  widget.onPngChanged?.call();
+                }
+              } else if (moves) {
                 widget.onDragCm!(dt.delta / scale);
               } else if (tool == _CanvasTool.pan) {
                 setState(() => _pan += dt.delta);
@@ -1686,6 +2026,9 @@ class _CanvasViewState extends State<_CanvasView> {
         ),
       );
     });
-    return Row(textDirection: TextDirection.ltr, children: [toolbar, Expanded(child: view)]);
+    return Row(textDirection: TextDirection.ltr, children: [
+      toolbar,
+      Expanded(child: Directionality(textDirection: TextDirection.rtl, child: Column(children: [_strip(), Expanded(child: view)]))),
+    ]);
   }
 }

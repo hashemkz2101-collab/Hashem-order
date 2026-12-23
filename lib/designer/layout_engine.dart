@@ -70,6 +70,9 @@ class Band {
   /// ناحیه‌ای که این نوار در آن نمایش داده نمی‌شود (مثلاً داخل جیگ در جلو بدن)
   Rect? hide;
 
+  /// شناسهٔ لایه (برای ترتیب رسم، لایهٔ فعال و پاک‌کن)
+  String layer = '';
+
   double get length => (b - a).distance;
   double get angle => math.atan2(b.dy - a.dy, b.dx - a.dx);
 }
@@ -87,6 +90,8 @@ class Sprite {
 
   /// چرخش تصویر حول مرکز کادر (رادیان)
   final double angle;
+
+  String layer = '';
 }
 
 /// ناحیه‌ای که با تصویر پر می‌شود (تویی)
@@ -96,6 +101,7 @@ class Fill {
   final String code;
   final Rect rect;
   final String tag;
+  String layer = '';
 }
 
 /// ناحیهٔ غیرمستطیلی که با تصویر پر می‌شود
@@ -105,6 +111,7 @@ class FillPath {
   final String code;
   final Path path;
   final String tag;
+  String layer = '';
 }
 
 /// نتیجهٔ چیدمان یک بوم
@@ -126,12 +133,78 @@ class CanvasLayout {
   final List<String> warnings = [];
 
   bool get isEmpty => bands.isEmpty && sprites.isEmpty && fills.isEmpty;
+
+  // ---- لایه‌ها: آیتم‌ها به ترتیب اضافه‌شدن به لایهٔ جاری برچسب می‌خورند (بدون لایهٔ جاری: بر اساس تگ ردیف)
+  /// ترتیب رسم لایه‌ها (اولین ظهور)
+  final List<String> layerOrder = [];
+
+  /// جیگ در یک لایه ادغام شود (مرحلهٔ رکب)
+  bool collapseJig = false;
+
+  /// پاک‌کن‌ها و تصویرهای PNG بوم (از طرح اضافه می‌شوند)
+  List<EraseStroke> erasures = const [];
+  List<PngItem> pngs = const [];
+
+  String? _cur;
+  int _nb = 0, _ns = 0, _nf = 0, _np = 0;
+
+  void setLayer(String? name) {
+    _flush();
+    _cur = name == null ? null : (collapseJig && name.startsWith('jig.') ? 'jig' : name);
+  }
+
+  /// پایان ساخت: برچسب لایهٔ باقی‌مانده‌ها
+  void finish() {
+    _flush();
+    _cur = null;
+  }
+
+  static String layerOfTag(String tag) {
+    if (tag.isEmpty) return 'misc';
+    final i = tag.indexOf(':');
+    return i > 0 ? tag.substring(0, i) : tag;
+  }
+
+  void _reg(String l) {
+    if (!layerOrder.contains(l)) layerOrder.add(l);
+  }
+
+  void _flush() {
+    for (; _nb < bands.length; _nb++) {
+      final b = bands[_nb];
+      b.layer = _cur ?? layerOfTag(b.tag);
+      _reg(b.layer);
+    }
+    for (; _ns < sprites.length; _ns++) {
+      final b = sprites[_ns];
+      b.layer = _cur ?? layerOfTag(b.tag);
+      _reg(b.layer);
+    }
+    for (; _nf < fills.length; _nf++) {
+      final b = fills[_nf];
+      b.layer = _cur ?? layerOfTag(b.tag);
+      _reg(b.layer);
+    }
+    for (; _np < fillPaths.length; _np++) {
+      final b = fillPaths[_np];
+      b.layer = _cur ?? layerOfTag(b.tag);
+      _reg(b.layer);
+    }
+  }
+}
+
+/// لایهٔ بالاترین آیتمی که نقطهٔ [p] روی آن افتاده (مثل [tagAt] ولی لایه را برمی‌گرداند)
+String? layerAt(CanvasLayout l, Offset p) {
+  final hit = _hitAt(l, p);
+  return hit?.$2;
 }
 
 /// تشخیص این‌که نقطهٔ [p] (سانتی‌متر روی بوم) روی کدام ردیف/تصویر افتاده است؛ تگ بالاترین را برمی‌گرداند
-String? tagAt(CanvasLayout l, Offset p) {
+String? tagAt(CanvasLayout l, Offset p) => _hitAt(l, p)?.$1;
+
+(String, String)? _hitAt(CanvasLayout l, Offset p) {
   for (final s in l.sprites.reversed) {
-    if (s.tag.isNotEmpty && s.rect.contains(p)) return s.tag;
+    if (s.tag.isNotEmpty && s.rect.contains(p)) return (s.tag, s.layer);
   }
   for (final b in l.bands.reversed) {
     if (b.tag.isEmpty || b.length <= 0 || b.thickness <= 0) continue;
@@ -145,13 +218,13 @@ String? tagAt(CanvasLayout l, Offset p) {
       ..lineTo(b.length - b.farEndCut, -b.thickness)
       ..lineTo(b.farStartCut, -b.thickness)
       ..close();
-    if (path.contains(Offset(lx, ly))) return b.tag;
+    if (path.contains(Offset(lx, ly))) return (b.tag, b.layer);
   }
   for (final f in l.fills.reversed) {
-    if (f.tag.isNotEmpty && f.rect.contains(p)) return f.tag;
+    if (f.tag.isNotEmpty && f.rect.contains(p)) return (f.tag, f.layer);
   }
   for (final f in l.fillPaths.reversed) {
-    if (f.tag.isNotEmpty && f.path.contains(p)) return f.tag;
+    if (f.tag.isNotEmpty && f.path.contains(p)) return (f.tag, f.layer);
   }
   return null;
 }
@@ -290,6 +363,7 @@ class LayoutEngine {
     janTak(out, s.janTak, centerX: s.widthCm / 2, baseY: top);
     vol(out, s.vol, centerX: s.widthCm / 2, baseY: top);
     if (top < 0) out.warnings.add('ابزارها از بالای بوم بیرون زده‌اند.');
+    out.finish();
     return out;
   }
 
@@ -298,6 +372,7 @@ class LayoutEngine {
   /// خروجی: y بالای دامن
   double trim(CanvasLayout out, BodyTrim t, {required double width, required double height, required double rekabInnerHalf, required double rekabTop, Rect? hideRect, Rect? rekabHide}) {
     final firstBand = out.bands.length;
+    out.setLayer('daman');
     final damanTop = stackRows(out, t.daman, left: 0, right: width, bottom: height, extraFirstGapMm: t.damanFloorMm - _firstGap(t.daman));
     for (var i = firstBand; i < out.bands.length; i++) {
       out.bands[i].hide = hideRect;
@@ -306,7 +381,11 @@ class LayoutEngine {
     final bottom = damanTop - rk.capGapMm / 10;
     // شروع نقش با نوار کشویی جابه‌جا می‌شود؛ بخش بالاتر از لبهٔ پایین جیگ با [rekabHide] دیده نمی‌شود
     final top = rekabTop + rk.topOffsetMm / 10;
-    if (rk.rows.isEmpty || bottom <= top) return damanTop;
+    if (rk.rows.isEmpty || bottom <= top) {
+      out.setLayer(null);
+      return damanTop;
+    }
+    out.setLayer('rekab');
     final cx = width / 2;
     // «فاصله افقی رکب» = فاصلهٔ دو نوار رکب از هم؛ هر کدام نصف آن از وسط بدن فاصله دارند
     var inner = math.max(0.0, rk.innerOffsetMm / 20);
@@ -328,6 +407,7 @@ class LayoutEngine {
       }
       inner += h;
     }
+    out.setLayer(null);
     return damanTop;
   }
 
@@ -530,6 +610,7 @@ class LayoutEngine {
       r.bottomLeft,
     ];
     // ابزارهای کنار زیح (با کودوک‌های متصل به گوشهٔ ابزار مرجع، در صورت فعال بودن)
+    out.setLayer('jig.edge');
     final edges = _jigEdges(out, d, outline, r, cx, nOuter);
     final te = edges.te;
     final kodokPieces = edges.pieces;
@@ -547,6 +628,7 @@ class LayoutEngine {
     final bendEnd = th + (j.sideBendCm > 0 ? math.min(math.max(j.sideBendCm, 0.5), maxBend) : maxBend);
 
     // تویی
+    out.setLayer('jig.tahi');
     if (j.tahiCode.trim().isNotEmpty) {
       out.bands.add(Band(
           kind: kindOfCode(j.tahiCode), code: j.tahiCode,
@@ -564,6 +646,7 @@ class LayoutEngine {
         Offset(X(bendEnd), sideBottom),
       ];
       if (side < 0) pts = pts.reversed.toList();
+      out.setLayer('jig.tahiSide');
       ringPolyline(out, j.tahiSideRows, pts);
 
       // دل زیح: تپهٔ اصلی (وسط، فقط فاصلهٔ عمودی) و تپهٔ دوم (متحرک افقی/عمودی)
@@ -632,6 +715,7 @@ class LayoutEngine {
         final span = _freeSpan(mask, [cx0 - fw, cx0 - fw / 2, cx0, cx0 + fw / 2, cx0 + fw], region.center.dy, region.top, region.bottom) ??
             _freeSpan(mask, [cx0], region.center.dy, region.top, region.bottom);
         if (span != null) offY = (span.$1 + span.$2) / 2 - region.center.dy;
+        out.setLayer('jig.zih');
         _tileRow(out, code1, region, mask, cx0, gap, false, offY, 'jigTappe1');
         for (final dir in [-1.0, 1.0]) {
           _tileRow(out, code2, region, mask, cx0 + dir * dx, gap, true, offY, 'jigTappe2');
@@ -993,7 +1077,9 @@ class LayoutEngine {
     final innerRows = wantKodok ? all.sublist(after + 1) : const <DecorationRow>[];
     // مثلث اول رسم می‌شود تا زیر مربع باشد و مربع کامل دیده شود (ضلع پایین مثلث باز است)
     double triInset = 0;
+    out.setLayer('pendol.triangle');
     if (triH > 0.01) triInset = ringPolygon(out, ringRows, tri, openEdges: {2});
+    out.setLayer('pendol.square');
     // ابزارهای مربع از لبه به داخل؛ ضلع پایین هم مثل ضلع بالا کامل و پیوسته است
     final inset = ringPolygon(out, ringRows, square);
 
@@ -1082,7 +1168,9 @@ class LayoutEngine {
           ..lineTo(cx, eaveY - triH + triInset * k)
           ..lineTo(cx + halfW - bx, eaveY)
           ..close();
+        out.setLayer('pendol.triangle');
         out.fillPaths.add(FillPath(kind: AssetKind.tappe, code: p.triangleCode, path: inner, tag: 'pendolTriangle'));
+        out.setLayer(null);
       }
     }
   }
@@ -1091,7 +1179,7 @@ class LayoutEngine {
 
   CanvasLayout front(GarmentDesign d, {bool withJig = true, bool withTrim = true, bool withPendol = true}) {
     final s = d.sizes;
-    final out = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'جلو بدن');
+    final out = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'جلو بدن')..collapseJig = withTrim;
     if (!s.hasBody) return out;
     final jr = jigRect(s);
     if (withTrim) {
@@ -1105,6 +1193,7 @@ class LayoutEngine {
     } else {
       out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, s.collarWidthCm, s.collarLengthCm + SizeRules.jigTopMarginCm));
     }
+    out.finish();
     return out;
   }
 
@@ -1113,13 +1202,17 @@ class LayoutEngine {
     final out = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'پشت بدن');
     if (!s.hasBody) return out;
     out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, d.backCollarWidthEff, d.backCollarDepthEff));
-    // ابزارهای کنار یقهٔ پشت: دور کادر یقه، باز در بالا (لبهٔ پارچه)
-    final collarBox = Rect.fromLTWH(s.bodyWidthCm / 2 - d.backCollarWidthEff / 2, 0, d.backCollarWidthEff, d.backCollarDepthEff);
-    ringRows(out, d.backCollarRows, collarBox, 'top', outward: true);
+    // رکب و دامن اول رسم می‌شوند تا ابزارهای یقهٔ پشت روی رکب بیفتند
     final damanTop = trim(out, d.backTrim,
         width: s.bodyWidthCm, height: s.bodyLengthCm, rekabInnerHalf: s.jigWidthCm / 2, rekabTop: 0);
+    // ابزارهای کنار یقهٔ پشت: دور کادر یقه، باز در بالا (لبهٔ پارچه)
+    final collarBox = Rect.fromLTWH(s.bodyWidthCm / 2 - d.backCollarWidthEff / 2, 0, d.backCollarWidthEff, d.backCollarDepthEff);
+    out.setLayer('back.collar');
+    ringRows(out, d.backCollarRows, collarBox, 'top', outward: true);
+    out.setLayer(null);
     janTak(out, d.backJanTak, centerX: s.bodyWidthCm / 2, baseY: damanTop);
     vol(out, d.backVol, centerX: s.bodyWidthCm / 2, baseY: damanTop);
+    out.finish();
     return out;
   }
 

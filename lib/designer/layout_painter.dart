@@ -15,6 +15,9 @@ class LayoutPainter extends CustomPainter {
     this.forPrint = false,
     this.repaintKey = 0,
     this.dimOthers = false,
+    this.activeLayer = '',
+    this.selectedPng = '',
+    this.liveStroke,
     this.base,
     this.layersOnly = false,
   });
@@ -30,6 +33,15 @@ class LayoutPainter extends CustomPainter {
 
   /// «لایهٔ فعال»: همهٔ ردیف‌ها به‌جز ردیف انتخاب‌شده کم‌رنگ می‌شوند
   final bool dimOthers;
+
+  /// لایهٔ فعال؛ در حالت dimOthers فقط همین لایه پررنگ می‌ماند
+  final String activeLayer;
+
+  /// شناسهٔ PNG انتخاب‌شده (کادر نارنجی)
+  final String selectedPng;
+
+  /// خط پاک‌کنِ در حال کشیدن (پیش‌نمایش قرمز؛ پس از رها کردن اعمال می‌شود)
+  final EraseStroke? liveStroke;
 
   /// نمایش روی صفحه: تصویر از پیش‌رسم‌شدهٔ لایه‌ها (کاشی‌ها) با کیفیت صفحه؛ به‌جای رسم دوبارهٔ هزاران کاشی در هر فریم
   final ui.Image? base;
@@ -51,6 +63,7 @@ class LayoutPainter extends CustomPainter {
     if (base != null && !forPrint && !layersOnly) {
       canvas.drawImageRect(base!, Rect.fromLTWH(0, 0, base!.width.toDouble(), base!.height.toDouble()), body,
           Paint()..filterQuality = FilterQuality.low);
+      _pngLayers(canvas, body);
       if (!dimOthers && selectedTag.isNotEmpty) {
         // برجسته‌سازی ردیف انتخاب‌شده روی تصویر از پیش‌رسم‌شده
         for (final b in layout.bands) {
@@ -63,30 +76,29 @@ class LayoutPainter extends CustomPainter {
     } else {
       if (!forPrint) canvas.drawRect(body, Paint()..color = const Color(0xFFF3F1EC));
 
-      for (final f in layout.fills) {
-        _fill(canvas, f);
-      }
-      for (final fp in layout.fillPaths) {
-        _fillPath(canvas, fp);
-      }
-      for (final b in layout.bands) {
-        _band(canvas, b);
-      }
-      for (final s in layout.sprites) {
-        _sprite(canvas, s);
-      }
+      _layers(canvas, body);
     }
     if (layersOnly) {
       canvas.restore();
       return;
     }
-    if (!forPrint && dimOthers && selectedTag.isNotEmpty) {
+    if (!forPrint && dimOthers && activeLayer.isNotEmpty) {
       canvas.drawRect(body, Paint()..color = const Color(0xB3FFFFFF));
-      for (final b in layout.bands) {
-        if (b.tag.startsWith(selectedTag)) _band(canvas, b);
-      }
-      for (final s in layout.sprites) {
-        if (s.tag.startsWith(selectedTag)) _sprite(canvas, s);
+      _drawLayer(canvas, body, activeLayer);
+    }
+    if (!forPrint && liveStroke != null) paintErase(canvas, liveStroke!, preview: const Color(0x66E53935));
+    if (!forPrint && selectedPng.isNotEmpty) {
+      for (final g in layout.pngs) {
+        if (g.id == selectedPng) {
+          canvas.save();
+          _pngTransform(canvas, g);
+          final r = _pngRect(g);
+          canvas.drawRect(r, Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2 / scale
+            ..color = Colors.orange);
+          canvas.restore();
+        }
       }
     }
     for (final c in layout.cutouts) {
@@ -111,6 +123,117 @@ class LayoutPainter extends CustomPainter {
         ..strokeWidth = 2 / scale
         ..color = Colors.black87);
     }
+    canvas.restore();
+  }
+
+  // ---- لایه‌ها
+  late final Map<String, List<Object>> _groups = () {
+    final m = <String, List<Object>>{};
+    for (final l in layout.layerOrder) {
+      m[l] = [];
+    }
+    for (final f in layout.fills) {
+      (m[f.layer] ??= []).add(f);
+    }
+    for (final f in layout.fillPaths) {
+      (m[f.layer] ??= []).add(f);
+    }
+    for (final b in layout.bands) {
+      (m[b.layer] ??= []).add(b);
+    }
+    for (final sp in layout.sprites) {
+      (m[sp.layer] ??= []).add(sp);
+    }
+    return m;
+  }();
+
+  void _layers(Canvas canvas, Rect body) {
+    for (final name in layout.layerOrder) {
+      _drawLayer(canvas, body, name);
+    }
+    if (!layersOnly) _pngLayers(canvas, body);
+  }
+
+  void _pngLayers(Canvas canvas, Rect body) {
+    for (final g in layout.pngs) {
+      _drawLayer(canvas, body, g.layer);
+    }
+  }
+
+  void _drawLayer(Canvas canvas, Rect body, String name) {
+    final strokes = [for (final e in layout.erasures) if (e.layer == name) e];
+    if (strokes.isNotEmpty) canvas.saveLayer(body.inflate(2), Paint());
+    if (name.startsWith('png:')) {
+      for (final g in layout.pngs) {
+        if (g.layer == name) _png(canvas, g);
+      }
+    } else {
+      for (final o in _groups[name] ?? const <Object>[]) {
+        if (o is Fill) {
+          _fill(canvas, o);
+        } else if (o is FillPath) {
+          _fillPath(canvas, o);
+        } else if (o is Band) {
+          _band(canvas, o);
+        } else if (o is Sprite) {
+          _sprite(canvas, o);
+        }
+      }
+    }
+    if (strokes.isNotEmpty) {
+      for (final e in strokes) {
+        paintErase(canvas, e);
+      }
+      canvas.restore();
+    }
+  }
+
+  /// خط پاک‌کن: روی لایهٔ ذخیره‌شده (saveLayer) با blend=clear
+  static void paintErase(Canvas canvas, EraseStroke e, {Color? preview}) {
+    final paint = Paint()..isAntiAlias = true;
+    if (preview == null) {
+      paint.blendMode = BlendMode.clear;
+    } else {
+      paint.color = preview;
+    }
+    final r = e.sizeCm / 2;
+    void stamp(Offset c) {
+      if (e.round) {
+        canvas.drawCircle(c, r, paint);
+      } else {
+        canvas.drawRect(Rect.fromCenter(center: c, width: e.sizeCm, height: e.sizeCm), paint);
+      }
+    }
+
+    final step = (e.sizeCm / 4).clamp(0.05, 50).toDouble();
+    stamp(e.pts.first);
+    for (var i = 1; i < e.pts.length; i++) {
+      final a = e.pts[i - 1], b = e.pts[i];
+      final n = ((b - a).distance / step).ceil();
+      for (var k = 1; k <= n; k++) {
+        stamp(Offset.lerp(a, b, k / n)!);
+      }
+    }
+  }
+
+  Rect _pngRect(PngItem g) {
+    final sz = assets.pngSize(g.id);
+    final ar = (sz == null || sz.width <= 0) ? 1.0 : sz.height / sz.width;
+    return Rect.fromCenter(center: Offset.zero, width: g.widthCm, height: g.widthCm * ar);
+  }
+
+  void _pngTransform(Canvas canvas, PngItem g) {
+    canvas.translate(g.x, g.y);
+    canvas.rotate(g.rotationDeg * 3.141592653589793 / 180);
+    canvas.scale(g.flipH ? -1 : 1, g.flipV ? -1 : 1);
+  }
+
+  void _png(Canvas canvas, PngItem g) {
+    final img = assets.png(g.id);
+    if (img == null) return;
+    canvas.save();
+    _pngTransform(canvas, g);
+    canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), _pngRect(g), _imgPaint);
     canvas.restore();
   }
 
@@ -326,6 +449,10 @@ class LayoutPainter extends CustomPainter {
       selectedTag != old.selectedTag ||
       repaintKey != old.repaintKey ||
       dimOthers != old.dimOthers ||
+      activeLayer != old.activeLayer ||
+      selectedPng != old.selectedPng ||
+      !identical(liveStroke, old.liveStroke) ||
+      liveStroke?.pts.length != old.liveStroke?.pts.length ||
       forPrint != old.forPrint ||
       !identical(base, old.base);
 }

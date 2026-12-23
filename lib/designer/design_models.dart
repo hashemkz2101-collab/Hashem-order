@@ -1,6 +1,7 @@
 // مدل دادهٔ طراحی لباس — ۱۲ مرحله، مطابق منطق برنامهٔ قبلی.
 // همهٔ طول‌ها به سانتی‌متر است مگر نامشان با Mm تمام شود (میلی‌متر).
 import 'dart:convert';
+import 'dart:ui' show Offset;
 
 import '../core/format.dart';
 
@@ -818,6 +819,96 @@ class TappeStage {
 }
 
 /// طرح کامل یک لباس
+/// یک خط پاک‌کن روی یک لایه (مختصات بر حسب سانتی‌متر روی بوم)
+class EraseStroke {
+  EraseStroke({required this.canvas, required this.layer, required this.round, required this.sizeCm, required this.pts});
+  final String canvas;
+  final String layer;
+  final bool round;
+  final double sizeCm;
+  final List<Offset> pts;
+
+  Map<String, dynamic> toJson() => {
+        'canvas': canvas,
+        'layer': layer,
+        'round': round,
+        'size': sizeCm,
+        'pts': [for (final p in pts) [double.parse(p.dx.toStringAsFixed(2)), double.parse(p.dy.toStringAsFixed(2))]],
+      };
+
+  static EraseStroke? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final pts = <Offset>[];
+    final raw = j['pts'];
+    if (raw is List) {
+      for (final e in raw) {
+        if (e is List && e.length >= 2 && e[0] is num && e[1] is num) {
+          pts.add(Offset((e[0] as num).toDouble(), (e[1] as num).toDouble()));
+        }
+      }
+    }
+    if (pts.isEmpty) return null;
+    return EraseStroke(
+      canvas: '${j['canvas'] ?? ''}',
+      layer: '${j['layer'] ?? ''}',
+      round: j['round'] != false,
+      sizeCm: ((j['size'] as num?) ?? 1).toDouble().clamp(0.1, 200).toDouble(),
+      pts: pts,
+    );
+  }
+}
+
+/// تصویر PNG واردشده به یک بوم؛ مرکز و عرض بر حسب سانتی‌متر
+class PngItem {
+  PngItem({
+    required this.id,
+    required this.canvas,
+    required this.b64,
+    this.x = 0,
+    this.y = 0,
+    this.widthCm = 5,
+    this.rotationDeg = 0,
+    this.flipH = false,
+    this.flipV = false,
+  });
+  final String id;
+  final String canvas;
+  final String b64;
+  double x, y, widthCm;
+  int rotationDeg;
+  bool flipH, flipV;
+
+  String get layer => 'png:$id';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'canvas': canvas,
+        'b64': b64,
+        'x': x,
+        'y': y,
+        'w': widthCm,
+        'rot': rotationDeg,
+        'fh': flipH,
+        'fv': flipV,
+      };
+
+  static PngItem? fromJson(Object? j) {
+    if (j is! Map || j['id'] == null || j['b64'] is! String) return null;
+    double n(Object? v, double d) => v is num ? v.toDouble() : d;
+    return PngItem(
+      id: '${j['id']}',
+      canvas: '${j['canvas'] ?? ''}',
+      b64: j['b64'] as String,
+      x: n(j['x'], 0),
+      y: n(j['y'], 0),
+      widthCm: n(j['w'], 5).clamp(0.5, 500).toDouble(),
+      rotationDeg: (n(j['rot'], 0).round() % 360 + 360) % 360,
+      flipH: j['fh'] == true,
+      flipV: j['fv'] == true,
+    );
+  }
+}
+
 class GarmentDesign {
   GarmentDesign({required this.garmentId});
 
@@ -859,6 +950,10 @@ class GarmentDesign {
   List<DecorationRow> backCollarRows = [];
   PendolConfig pendol = PendolConfig();
 
+  /// پاک‌کن‌های لایه‌ای و PNG‌های واردشده؛ هرکدام با عنوان بوم کلید می‌خورند
+  List<EraseStroke> erasures = [];
+  List<PngItem> pngs = [];
+
   String scarfNote = '';
   int scarfExtraFee = 0;
 
@@ -897,6 +992,8 @@ class GarmentDesign {
         'backCollarDepthCm': backCollarDepthCm,
         'backCollarRows': backCollarRows.map((e) => e.toJson()).toList(),
         'pendol': pendol.toJson(),
+        'erasures': erasures.map((e) => e.toJson()).toList(),
+        'pngs': pngs.map((e) => e.toJson()).toList(),
         'scarfNote': scarfNote,
         'scarfExtraFee': scarfExtraFee,
         'paperWidthCm': paperWidthCm,
@@ -936,6 +1033,8 @@ class GarmentDesign {
     d.backCollarDepthCm = dd(j['backCollarDepthCm'], 2);
     d.backCollarRows = DecorationRow.listFrom(j['backCollarRows']);
     d.pendol = PendolConfig.fromJson(mm(j['pendol']));
+    d.erasures = ll(j['erasures']).map(EraseStroke.fromJson).whereType<EraseStroke>().toList();
+    d.pngs = ll(j['pngs']).map(PngItem.fromJson).whereType<PngItem>().toList();
     d.scarfNote = ss(j['scarfNote']);
     d.scarfExtraFee = ii(j['scarfExtraFee']);
     d.paperWidthCm = dd(j['paperWidthCm']);

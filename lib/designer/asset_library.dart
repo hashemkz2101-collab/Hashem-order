@@ -1,5 +1,6 @@
 // پیدا کردن و بارگذاری تصاویر ابزار از پوشه‌های انتخاب‌شده، از روی کد
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:path/path.dart' as p;
@@ -153,6 +154,47 @@ class AssetLibrary {
       }
     });
   }
+
+  // ---- تصویرهای PNG واردشده توسط کاربر (کلید = شناسهٔ PngItem)
+  final Map<String, ui.Image> _png = {};
+
+  ui.Image? png(String id) => _png[id];
+
+  ui.Size? pngSize(String id) {
+    final i = _png[id];
+    return i == null ? null : ui.Size(i.width.toDouble(), i.height.toDouble());
+  }
+
+  /// رمزگشایی PNG از بایت‌ها (بلندترین ضلع حداکثر [maxSide])؛ true = تازه بارگذاری شد
+  Future<bool> loadPng(String id, Uint8List bytes, {int maxSide = 2400}) async {
+    if (_png.containsKey(id)) return false;
+    try {
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final desc = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final w = desc.width, h = desc.height;
+        int? tw, th;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) {
+            tw = maxSide;
+          } else {
+            th = maxSide;
+          }
+        }
+        final codec = await desc.instantiateCodec(targetWidth: tw, targetHeight: th);
+        final frame = await codec.getNextFrame();
+        _png[id] = frame.image;
+        return true;
+      } finally {
+        desc.dispose();
+        buffer.dispose();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void dropPng(String id) => _png.remove(id)?.dispose();
 
   /// رمزگشایی با کوچک‌سازی هنگام خواندن (بدون ساخت نسخهٔ کامل در حافظه)
   Future<(ui.Image, ui.Size)?> _decode(String path, {int? maxSide}) async {
