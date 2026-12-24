@@ -212,3 +212,84 @@ class InvoiceSheet {
     return main + _paren(j.note);
   }
 }
+
+/// یک ردیف فاکتور مشتری: یک لباس
+class CustomerLine {
+  const CustomerLine(this.no, this.text, this.amount);
+  final int no;
+  final String text;
+  final String amount;
+}
+
+/// فاکتور مشتری (همهٔ لباس‌ها در یک جدول)
+class CustomerInvoice {
+  CustomerInvoice({
+    required this.branchName,
+    required this.complexName,
+    required this.logoPath,
+    required this.address,
+    required this.phone,
+    required this.footer,
+    required this.invoiceNo,
+    required this.customerName,
+    required this.customerPhone,
+    required this.date,
+    required this.userName,
+    required this.lines,
+    required this.subtotal,
+    required this.discount,
+    required this.payable,
+    required this.deposit,
+    required this.remaining,
+  });
+
+  final String branchName, complexName, logoPath, address, phone, footer;
+  final String invoiceNo, customerName, customerPhone, date, userName;
+  final List<CustomerLine> lines;
+  final String subtotal, discount, payable, deposit, remaining;
+
+  /// «دسته - مدل - نوع چاپ (عادی/فوری) - کد تپه»
+  static String describe(Garment g, GarmentDesign? d) {
+    final model = (d?.modelName.isNotEmpty ?? false) ? d!.modelName : g.modelName;
+    final printType = g.printTypeName.isNotEmpty ? g.printTypeName : (d?.sizes.printTypeName ?? '');
+    final tappe = (d?.tappe.code.isNotEmpty ?? false) ? d!.tappe.code : g.mainCode;
+    final parts = [
+      g.categoryName,
+      model,
+      '$printType (${g.urgent ? 'فوری' : 'عادی'})'.trim(),
+      faDigits(tappe),
+    ].where((e) => e.trim().isNotEmpty).join(' - ');
+    return g.copies > 1 ? '$parts × ${faDigits(g.copies)}' : parts;
+  }
+
+  static CustomerInvoice build({
+    required Invoice invoice,
+    required BranchSettings settings,
+    required Map<String, GarmentDesign> designs,
+    String userName = '',
+  }) {
+    final list = invoice.garments.where((g) => g.status != GarmentStatus.returned).toList();
+    return CustomerInvoice(
+      branchName: settings.branchName,
+      complexName: settings.complexName,
+      logoPath: settings.logoPath,
+      address: settings.address,
+      phone: settings.phone,
+      footer: settings.invoiceFooter,
+      invoiceNo: invoice.invoiceNo,
+      customerName: invoice.customer.name,
+      customerPhone: invoice.customer.phone,
+      date: jalaliFromIso(invoice.createdAt.isEmpty ? nowIso() : invoice.createdAt),
+      userName: invoice.registeredBy.isNotEmpty ? invoice.registeredBy : userName,
+      lines: [
+        for (var i = 0; i < list.length; i++)
+          CustomerLine(i + 1, describe(list[i], designs[list[i].id]), money(list[i].total, withUnit: false)),
+      ],
+      subtotal: money(invoice.subtotal, withUnit: false),
+      discount: money(invoice.discount, withUnit: false),
+      payable: money(invoice.payable, withUnit: false),
+      deposit: money(invoice.paidAmount, withUnit: false),
+      remaining: money(invoice.remaining, withUnit: false),
+    );
+  }
+}

@@ -155,6 +155,10 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             : PopupMenuButton<String>(
                 onSelected: (v) async {
                   if (v == 'print') {
+                    await showCustomerInvoicePrint(context, widget.state, inv);
+                    return;
+                  }
+                  if (v == 'printAll') {
                     await showInvoicePrint(context, widget.state, inv);
                     return;
                   }
@@ -164,7 +168,8 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   if (changed) _load();
                 },
                 itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'print', child: Text('چاپ فاکتور')),
+                  PopupMenuItem(value: 'print', child: Text('چاپ فاکتور مشتری')),
+                  PopupMenuItem(value: 'printAll', child: Text('چاپ برگهٔ لباس‌ها')),
                   PopupMenuItem(value: 'pay', child: Text('دریافت وجه')),
                   PopupMenuItem(value: 'return', child: Text('برگشت و بازپرداخت')),
                 ],

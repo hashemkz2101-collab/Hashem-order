@@ -84,4 +84,20 @@ void main() {
     expect(one[0].pageNo, 2);
     expect(one[0].pageCount, 2);
   });
+
+  test('فاکتور مشتری: شرح و مبلغ هر لباس، تخفیف', () {
+    final inv = Invoice(id: 'i', invoiceNo: '100', discount: 50000, paidAmount: 100000, garments: [
+      Garment(id: 'a', categoryName: 'دست‌دوج', modelName: 'کوچکول', printTypeName: 'چاپ کامپیوتری', urgent: true, mainCode: '2058', unitPrice: 600000),
+      Garment(id: 'b', categoryName: 'دست‌دوج', modelName: 'شیرگدار', printTypeName: 'چاپ دستی', mainCode: '77', unitPrice: 400000, copies: 2),
+    ]);
+    final c = CustomerInvoice.build(invoice: inv, settings: BranchSettings(), designs: {});
+    expect(c.lines[0].text, 'دست‌دوج - کوچکول - چاپ کامپیوتری (فوری) - ۲۰۵۸');
+    expect(c.lines[0].amount, '۶۰۰٬۰۰۰');
+    expect(c.lines[1].text, 'دست‌دوج - شیرگدار - چاپ دستی (عادی) - ۷۷ × ۲');
+    expect(c.lines[1].amount, '۸۰۰٬۰۰۰');
+    expect(c.subtotal, '۱٬۴۰۰٬۰۰۰');
+    expect(c.discount, '۵۰٬۰۰۰');
+    expect(c.payable, '۱٬۳۵۰٬۰۰۰');
+    expect(c.remaining, '۱٬۲۵۰٬۰۰۰');
+  });
 }

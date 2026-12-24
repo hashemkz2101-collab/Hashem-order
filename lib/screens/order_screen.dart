@@ -326,6 +326,14 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
+  void _printCustomerInvoice() {
+    if (_inv.invoiceNo.isEmpty) {
+      showMessage(context, 'ابتدا فاکتور را ثبت دائم کنید تا شماره بگیرد.', error: true);
+      return;
+    }
+    showCustomerInvoicePrint(context, widget.state, _inv);
+  }
+
   void _printInvoice(Garment? g) {
     if (_inv.invoiceNo.isEmpty) {
       showMessage(context, 'ابتدا فاکتور را ثبت دائم کنید تا شماره بگیرد.', error: true);
@@ -364,7 +372,7 @@ class _OrderScreenState extends State<OrderScreen> {
           if (editable)
             IconButton(tooltip: 'ویرایش', icon: const Icon(Icons.edit), onPressed: () => _editGarment(g)),
           if (g.status != GarmentStatus.returned)
-            IconButton(tooltip: 'چاپ فاکتور این لباس', icon: const Icon(Icons.print_outlined), onPressed: () => _printInvoice(g)),
+            IconButton(tooltip: 'چاپ برگهٔ این لباس', icon: const Icon(Icons.print_outlined), onPressed: () => _printInvoice(g)),
           if (g.status != GarmentStatus.returned)
             TextButton.icon(
               onPressed: () => _openDesigner(g),
@@ -431,10 +439,16 @@ class _OrderScreenState extends State<OrderScreen> {
               label: Text(_inv.isDraft ? 'ثبت دائم فاکتور' : 'ثبت تغییرات و پرداخت'),
             ),
           const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: _busy ? null : _printCustomerInvoice,
+            icon: const Icon(Icons.receipt_long),
+            label: const Text('چاپ فاکتور مشتری'),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: _busy ? null : () => _printInvoice(null),
             icon: const Icon(Icons.print),
-            label: const Text('چاپ فاکتور (همهٔ لباس‌ها)'),
+            label: const Text('چاپ برگهٔ همهٔ لباس‌ها'),
           ),
           if (_inv.registeredBy.isNotEmpty) ...[
             const SizedBox(height: 12),
