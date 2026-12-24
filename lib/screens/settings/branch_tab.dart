@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
 import '../../core/format.dart';
+import '../../core/shelves.dart';
 import '../../models/models.dart';
 import '../../widgets/ui.dart';
 
@@ -19,12 +20,14 @@ class BranchTab extends StatefulWidget {
 class _BranchTabState extends State<BranchTab> {
   late final Map<String, TextEditingController> f;
   String _logo = '';
+  late List<ShelfUnit> _units;
 
   @override
   void initState() {
     super.initState();
     final s = widget.state.settings;
     _logo = s.logoPath;
+    _units = s.shelfUnits.map((e) => e.copy()).toList();
     TextEditingController t(String v) => TextEditingController(text: v);
     TextEditingController m(int v) => TextEditingController(text: v == 0 ? '' : money(v, withUnit: false));
     f = {
@@ -36,21 +39,34 @@ class _BranchTabState extends State<BranchTab> {
       'scarf': m(s.scarfPrice),
       'jantak': m(s.jantakPrice),
       'cutting': m(s.cuttingPrice),
-      'rows': t(faDigits(s.shelfRows)),
-      'cols': t(faDigits(s.shelfColumns)),
     };
   }
 
   Future<void> _save() async {
     final old = widget.state.settings;
-    final rows = parseInt(f['rows']!.text) ?? 0;
-    final cols = parseInt(f['cols']!.text) ?? 0;
     if (f['branch']!.text.trim().isEmpty) {
       showMessage(context, 'نام شعبه را وارد کنید.', error: true);
       return;
     }
-    if (rows < 1 || rows > 26 || cols < 1 || cols > 40) {
-      showMessage(context, 'ردیف قفسه بین ۱ تا ۲۶ و ستون بین ۱ تا ۴۰ باشد.', error: true);
+    final names = <String>{};
+    for (var i = 0; i < _units.length; i++) {
+      final u = _units[i];
+      final err = u.validate();
+      if (err != null) {
+        showMessage(context, 'قفسهٔ ${faDigits(i + 1)}: $err', error: true);
+        return;
+      }
+      if (_units.length > 1 && u.name.trim().isEmpty) {
+        showMessage(context, 'وقتی بیش از یک نوع قفسه دارید، برای هر کدام نامی بنویسید.', error: true);
+        return;
+      }
+      if (!names.add(u.name.trim())) {
+        showMessage(context, 'نام قفسه‌ها نباید تکراری باشد.', error: true);
+        return;
+      }
+    }
+    if (_units.isEmpty) {
+      showMessage(context, 'حداقل یک نوع قفسه لازم است.', error: true);
       return;
     }
     final s = BranchSettings(
@@ -64,10 +80,72 @@ class _BranchTabState extends State<BranchTab> {
       scarfPrice: parseInt(f['scarf']!.text) ?? 0,
       jantakPrice: parseInt(f['jantak']!.text) ?? 0,
       cuttingPrice: parseInt(f['cutting']!.text) ?? 0,
-      shelfRows: rows,
-      shelfColumns: cols,
+      shelfRows: _units.first.rows,
+      shelfColumns: _units.first.cols,
+      shelves: _units,
     );
     await guard(context, () => widget.state.saveSettings(s), success: 'تنظیمات ذخیره شد.');
+  }
+
+  Widget _unitEditor(int i) {
+    final u = _units[i];
+    final sample = u.rows > 0 && u.cols > 0 ? faDigits('${u.code(0, 0)}  …  ${u.code(u.rows - 1, u.cols - 1)}') : '';
+    return Container(
+      key: ObjectKey(u),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 180,
+            child: TextFormField(
+              initialValue: u.name,
+              decoration: const InputDecoration(labelText: 'نام قفسه'),
+              onChanged: (v) => setState(() => u.name = v),
+            ),
+          ),
+          SizedBox(
+            width: 110,
+            child: TextFormField(
+              initialValue: faDigits(u.rows),
+              decoration: const InputDecoration(labelText: 'تعداد ردیف'),
+              onChanged: (v) => setState(() => u.rows = parseInt(v) ?? 0),
+            ),
+          ),
+          SizedBox(
+            width: 110,
+            child: TextFormField(
+              initialValue: faDigits(u.cols),
+              decoration: const InputDecoration(labelText: 'تعداد ستون'),
+              onChanged: (v) => setState(() => u.cols = parseInt(v) ?? 0),
+            ),
+          ),
+          SizedBox(
+            width: 250,
+            child: DropdownButtonFormField<String>(
+              value: u.letters,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'نوع برچسب'),
+              items: const [
+                DropdownMenuItem(value: ShelfUnit.lettersNone, child: Text('ردیف عدد، ستون عدد')),
+                DropdownMenuItem(value: ShelfUnit.lettersRows, child: Text('ردیف حرف، ستون عدد')),
+                DropdownMenuItem(value: ShelfUnit.lettersCols, child: Text('ردیف عدد، ستون حرف')),
+              ],
+              onChanged: (v) => setState(() => u.letters = v ?? ShelfUnit.lettersNone),
+            ),
+          ),
+          if (_units.length > 1)
+            IconButton(
+              tooltip: 'حذف این قفسه',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => setState(() => _units.removeAt(i)),
+            ),
+        ]),
+        const SizedBox(height: 6),
+        Text('نمونه کد خانه‌ها: $sample', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+      ]),
+    );
   }
 
   Widget _text(String key, String label, {int lines = 1}) => Padding(
@@ -142,10 +220,20 @@ class _BranchTabState extends State<BranchTab> {
             ),
             SectionCard(
               title: 'قفسه‌ها',
-              child: Row(children: [
-                Expanded(child: _text('rows', 'تعداد ردیف (۱ تا ۲۶)')),
-                const SizedBox(width: 12),
-                Expanded(child: _text('cols', 'تعداد ستون')),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text(
+                    'هر نوع قفسه ردیف و ستون خودش را دارد. یکی از ردیف یا ستون می‌تواند حرف انگلیسی (A، B، …) باشد و دیگری عدد.',
+                    style: TextStyle(color: Colors.black54)),
+                const SizedBox(height: 8),
+                for (var i = 0; i < _units.length; i++) _unitEditor(i),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => setState(() => _units.add(ShelfUnit(name: 'قفسه ${faDigits(_units.length + 1)}'))),
+                    icon: const Icon(Icons.add),
+                    label: const Text('افزودن نوع قفسه'),
+                  ),
+                ),
               ]),
             ),
             FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('ذخیره تنظیمات')),

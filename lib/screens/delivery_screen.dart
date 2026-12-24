@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
 import '../core/format.dart';
+import '../core/shelves.dart';
 import '../data/catalog.dart';
 import '../data/database.dart';
 import '../models/models.dart';
@@ -21,6 +22,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   final _codeFocus = FocusNode();
   final _payment = TextEditingController();
   Invoice? _inv;
+  List<Invoice> _results = [];
   Map<String, String> _shelf = {};
   final Set<String> _selected = {};
   Catalog? _catalog;
@@ -51,46 +53,71 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   Future<void> _find([String? code]) async {
     final value = code ?? _code.text;
-    final inv = await db.invoiceByAnyCode(value);
+    final list = await db.findInvoices(value, widget.state.settings.branchCode);
     if (!mounted) return;
-    if (inv == null || inv.isDraft) {
+    if (list.isEmpty) {
       showMessage(context, 'فاکتور یا لباسی با این شماره پیدا نشد.', error: true);
       return;
     }
+    if (list.length == 1) {
+      _open(list.first);
+    } else {
+      setState(() {
+        _inv = null;
+        _results = list;
+      });
+    }
+    _codeFocus.requestFocus();
+    _code.selection = TextSelection(baseOffset: 0, extentOffset: _code.text.length);
+  }
+
+  void _open(Invoice inv) {
     setState(() {
       _inv = inv;
+      _results = [];
       _selected
         ..clear()
         ..addAll(inv.garments.where((g) => g.status == GarmentStatus.ready).map((g) => g.id));
       _payment.clear();
     });
-    _codeFocus.requestFocus();
-    _code.selection = TextSelection(baseOffset: 0, extentOffset: _code.text.length);
+  }
+
+  String _when(String iso) {
+    final d = DateTime.tryParse(iso);
+    return d == null ? '' : jalaliDateTime(d);
   }
 
   Future<void> _store(Garment g) async {
     final inv = _inv!;
     final settings = widget.state.settings;
-    final free = g.shelfCode.isNotEmpty ? g.shelfCode : await db.firstFreeShelf(settings);
+    final freeList = await db.freeShelves(settings);
     if (!mounted) return;
-    if (free == null) {
+    if (g.shelfCode.isNotEmpty && !freeList.contains(g.shelfCode)) freeList.insert(0, g.shelfCode);
+    if (freeList.isEmpty) {
       showMessage(context, 'قفسهٔ خالی وجود ندارد. تعداد خانه‌ها را در تنظیمات بیشتر کنید.', error: true);
       return;
     }
-    final shelfCtrl = TextEditingController(text: free);
+    // اولویت: خانهٔ فعلی لباس، وگرنه اولین خانهٔ خالی
+    String shelf = g.shelfCode.isNotEmpty ? g.shelfCode : freeList.first;
     String worker = _workerId;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, setLocal) => AlertDialog(
-          title: Text('بایگانی لباس ${faDigits(g.code)}'),
+          title: Text('قرار دادن لباس ${faDigits(g.code)} در قفسه'),
           content: SizedBox(
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              TextField(
-                controller: shelfCtrl,
-                textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: 'خانهٔ قفسه (ردیف-ستون)', hintText: '1-3'),
+              Text('خانهٔ خالی پیشنهادی انتخاب شد؛ در صورت نیاز خانهٔ دیگری را برگزینید.',
+                  style: const TextStyle(color: Colors.black54)),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: shelf,
+                isExpanded: true,
+                menuMaxHeight: 320,
+                decoration: const InputDecoration(labelText: 'خانهٔ قفسه'),
+                items: [for (final f in freeList) DropdownMenuItem(value: f, child: Text(faDigits(f)))],
+                onChanged: (v) => setLocal(() => shelf = v ?? shelf),
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
@@ -107,22 +134,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('انصراف')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('قرار دادن در قفسه')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('تأیید و قرار دادن در قفسه')),
           ],
         ),
       ),
     );
     if (ok != true || !mounted) return;
-    final code = enDigits(shelfCtrl.text.trim());
-    if (!RegExp(r'^\d+-\d+$').hasMatch(code)) {
-      showMessage(context, 'خانهٔ قفسه را به شکل ردیف-ستون وارد کنید؛ مثلاً 2-5', error: true);
-      return;
-    }
+    final code = shelf;
     _workerId = worker;
     final r = await guard(context, () => db.storeOnShelf(inv, g.id, code, workerId: worker),
         success: 'لباس داخل قفسه ${faDigits(code)} قرار گرفت.');
     if (r != null) {
-      _selected.add(g.id);
+      _selected.remove(g.id);
       await _reload();
     }
   }
@@ -159,7 +182,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 textDirection: TextDirection.ltr,
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.qr_code_scanner),
-                  labelText: 'شماره فاکتور یا بارکد لباس + Enter',
+                  labelText: 'شمارهٔ فاکتور (بدون کد شعبه) یا بارکد لباس + Enter',
                 ),
                 onSubmitted: (_) => _find(),
               ),
@@ -168,8 +191,23 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             FilledButton(onPressed: () => _find(), child: const Text('جست‌وجو')),
           ]),
           const SizedBox(height: 16),
-          if (_inv == null)
-            const EmptyState('کد لباس را اسکن یا دستی وارد کنید.', icon: Icons.qr_code_2)
+          if (_inv == null && _results.isNotEmpty)
+            SectionCard(
+              title: 'فاکتورهای پیدا شده (${faDigits(_results.length)})',
+              child: Column(children: [
+                for (final r in _results)
+                  ListTile(
+                    onTap: () => _open(r),
+                    title: Text('فاکتور ${faDigits(r.invoiceNo)} — ${r.customer.name}'),
+                    subtitle: Text(
+                        '${faDigits(r.garments.length)} لباس · ${faDigits(r.garments.where((g) => g.status == GarmentStatus.ready).length)} داخل قفسه'
+                        ' · ${jalaliFromIso(r.createdAt)}'),
+                    trailing: const Icon(Icons.chevron_left),
+                  ),
+              ]),
+            )
+          else if (_inv == null)
+            const EmptyState('شمارهٔ فاکتور را بدون کد شعبه وارد کنید (یا بارکد لباس را اسکن کنید).', icon: Icons.qr_code_2)
           else
             _invoicePanel(_inv!),
         ]),
@@ -179,36 +217,59 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     ]);
   }
 
+  Widget _garmentRow(Garment g, bool canDeliver) {
+    final inShelf = g.status == GarmentStatus.ready;
+    final working = g.status == GarmentStatus.registered;
+    final closed = g.status == GarmentStatus.delivered || g.status == GarmentStatus.returned;
+    final history = [
+      if (g.readyAt.isNotEmpty) 'آماده تحویل: ${_when(g.readyAt)}',
+      if (g.deliveredAt.isNotEmpty) 'خروج از قفسه و تحویل: ${_when(g.deliveredAt)}',
+    ];
+    return CheckboxListTile(
+      // لباس در حال کار: تیک = قرار دادن در قفسه؛ لباس داخل قفسه: تیک = انتخاب برای تحویل
+      value: _selected.contains(g.id),
+      onChanged: closed || !canDeliver
+          ? null
+          : (v) {
+              if (working && v == true && !_selected.contains(g.id)) {
+                _store(g);
+              } else {
+                setState(() => v == true ? _selected.add(g.id) : _selected.remove(g.id));
+              }
+            },
+      title: Row(children: [
+        Expanded(child: Text('لباس ${faDigits(g.code)} — ${g.modelName}')),
+        StatusChip(
+          inShelf ? 'آماده تحویل • قفسه ${faDigits(g.shelfCode)}' : GarmentStatus.label(g.status),
+          color: garmentStatusColor(g.status),
+        ),
+      ]),
+      subtitle: Text('${money(g.total)}${history.isEmpty ? '' : '\n${history.join('\n')}'}'),
+      isThreeLine: history.isNotEmpty,
+      secondary: working || inShelf
+          ? IconButton(
+              tooltip: inShelf ? 'تغییر جای قفسه' : 'قرار دادن در قفسه',
+              icon: const Icon(Icons.move_to_inbox),
+              onPressed: () => _store(g),
+            )
+          : null,
+    );
+  }
+
   Widget _invoicePanel(Invoice inv) {
     final selectedTotal = inv.garments.where((g) => _selected.contains(g.id)).fold<int>(0, (a, g) => a + g.total);
     final canDeliver = inv.status != InvoiceStatus.returned;
     return SectionCard(
       title: 'فاکتور ${faDigits(inv.invoiceNo)} — ${inv.customer.name}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final g in inv.garments)
-          CheckboxListTile(
-            value: _selected.contains(g.id),
-            onChanged: g.status == GarmentStatus.delivered || g.status == GarmentStatus.returned || !canDeliver
-                ? null
-                : (v) => setState(() => v == true ? _selected.add(g.id) : _selected.remove(g.id)),
-            title: Row(children: [
-              Expanded(child: Text('لباس ${faDigits(g.code)} — ${g.modelName}')),
-              StatusChip(
-                g.status == GarmentStatus.ready
-                    ? 'آماده تحویل • قفسه ${faDigits(g.shelfCode)}'
-                    : GarmentStatus.label(g.status),
-                color: garmentStatusColor(g.status),
-              ),
-            ]),
-            subtitle: Text(money(g.total)),
-            secondary: g.status == GarmentStatus.registered || g.status == GarmentStatus.ready
-                ? IconButton(
-                    tooltip: 'قرار دادن در قفسه',
-                    icon: const Icon(Icons.move_to_inbox),
-                    onPressed: () => _store(g),
-                  )
-                : null,
+        const Padding(
+          padding: EdgeInsets.only(bottom: 6),
+          child: Text(
+            'لباس «در حال کار» را که آماده شد تیک بزنید تا در قفسه قرار بگیرد. لباس‌های داخل قفسه برای تحویل انتخاب می‌شوند.',
+            style: TextStyle(color: Colors.black54, fontSize: 12),
           ),
+        ),
+        for (final g in inv.garments) _garmentRow(g, canDeliver),
         const Divider(),
         KeyValue('مبلغ فاکتور', money(inv.payable)),
         KeyValue('پرداخت‌شده', money(inv.paidAmount)),
@@ -236,17 +297,41 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   Widget _shelfGrid() {
-    final s = widget.state.settings;
+    final units = widget.state.settings.shelfUnits;
+    final known = {for (final u in units) ...u.allCodes};
+    final orphans = _shelf.keys.where((k) => !known.contains(k)).toList()..sort();
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('قفسه‌ها: ${faDigits(s.shelfRows)} ردیف × ${faDigits(s.shelfColumns)} ستون — '
-          '${faDigits(_shelf.length)} خانهٔ پر'),
-      const SizedBox(height: 12),
-      for (var r = 0; r < s.shelfRows; r++)
+      Text('${faDigits(_shelf.length)} خانهٔ پر'),
+      for (final u in units) ...[
+        const SizedBox(height: 14),
+        Text(u.name.isEmpty ? 'قفسه' : u.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        _unitGrid(u),
+      ],
+      if (orphans.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        const Text('خانه‌های پر بیرون از قفسه‌های فعلی (تنظیمات تغییر کرده)',
+            style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        Wrap(children: [for (final k in orphans) SizedBox(width: 70, child: _cell(k))]),
+      ],
+    ]);
+  }
+
+  Widget _unitGrid(ShelfUnit u) {
+    Widget hdr(String t) => Expanded(
+        child: Center(child: Text(faDigits(t), style: const TextStyle(fontSize: 11, color: Colors.black54))));
+    return Column(children: [
+      Row(children: [
+        const SizedBox(width: 22),
+        for (var c = 0; c < u.cols; c++) hdr(u.colLabel(c)),
+      ]),
+      for (var r = 0; r < u.rows; r++)
         Padding(
-          padding: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.only(bottom: 2),
           child: Row(children: [
-            for (var c = 0; c < s.shelfColumns; c++)
-              Expanded(child: _cell(LocalDatabase.shelfCode(r, c))),
+            SizedBox(width: 22, child: Center(child: Text(faDigits(u.rowLabel(r)), style: const TextStyle(fontSize: 11, color: Colors.black54)))),
+            for (var c = 0; c < u.cols; c++) Expanded(child: _cell(u.code(r, c))),
           ]),
         ),
     ]);

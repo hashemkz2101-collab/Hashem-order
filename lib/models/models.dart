@@ -1,5 +1,6 @@
 // مدل‌های دادهٔ برنامه
 import '../core/format.dart';
+import '../core/shelves.dart';
 
 int _i(Object? v) => v is int ? v : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
 String _s(Object? v) => v?.toString() ?? '';
@@ -20,6 +21,9 @@ class BranchSettings {
   int shelfRows;
   int shelfColumns;
 
+  /// انواع قفسه؛ اگر خالی باشد از shelfRows × shelfColumns یک قفسهٔ عددی ساخته می‌شود
+  List<ShelfUnit> shelves;
+
   BranchSettings({
     this.complexName = '',
     this.branchName = '',
@@ -33,7 +37,11 @@ class BranchSettings {
     this.cuttingPrice = 0,
     this.shelfRows = 5,
     this.shelfColumns = 10,
-  });
+    List<ShelfUnit>? shelves,
+  }) : shelves = shelves ?? [];
+
+  List<ShelfUnit> get shelfUnits =>
+      shelves.isNotEmpty ? shelves : [ShelfUnit(rows: shelfRows, cols: shelfColumns)];
 
   bool get isConfigured => branchName.isNotEmpty && branchCode.isNotEmpty;
 
@@ -50,6 +58,7 @@ class BranchSettings {
         'cuttingPrice': cuttingPrice,
         'shelfRows': shelfRows,
         'shelfColumns': shelfColumns,
+        'shelves': shelves.map((e) => e.toJson()).toList(),
       };
 
   factory BranchSettings.fromJson(Map<String, dynamic> j) => BranchSettings(
@@ -65,6 +74,9 @@ class BranchSettings {
         cuttingPrice: _i(j['cuttingPrice']),
         shelfRows: _i(j['shelfRows'] ?? 5),
         shelfColumns: _i(j['shelfColumns'] ?? 10),
+        shelves: ((j['shelves'] as List?) ?? const [])
+            .map((e) => ShelfUnit.fromJson(Map<String, dynamic>.from(e as Map)))
+            .toList(),
       );
 }
 
@@ -276,6 +288,9 @@ class Garment {
   String workerId;
   String deliveredAt;
 
+  /// اولین زمانی که لباس آمادهٔ تحویل شد (قرار گرفتن در قفسه)
+  String readyAt;
+
   Garment({
     required this.id,
     this.code = '',
@@ -300,6 +315,7 @@ class Garment {
     this.shelfCode = '',
     this.workerId = '',
     this.deliveredAt = '',
+    this.readyAt = '',
   });
 
   int get total => (unitPrice + printExtra + optionsPrice) * (copies < 1 ? 1 : copies) + extraFee;
@@ -330,6 +346,7 @@ class Garment {
         'shelfCode': shelfCode,
         'workerId': workerId,
         'deliveredAt': deliveredAt,
+        'readyAt': readyAt,
       };
 
   factory Garment.fromJson(Map<String, dynamic> j) => Garment(
@@ -356,6 +373,7 @@ class Garment {
         shelfCode: _s(j['shelfCode']),
         workerId: _s(j['workerId']),
         deliveredAt: _s(j['deliveredAt']),
+        readyAt: _s(j['readyAt']),
       );
 }
 

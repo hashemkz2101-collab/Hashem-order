@@ -504,8 +504,6 @@ class LocalDatabase {
     return {for (final r in rows) r['shelf_code'] as String: r['garment_code'] as String};
   }
 
-  static String shelfCode(int row, int col) => '${row + 1}-${col + 1}';
-
   /// قرار دادن لباس آماده در قفسه (بایگانی)
   Future<Invoice> storeOnShelf(Invoice inv, String garmentId, String shelf, {String workerId = ''}) async {
     final g = inv.garments.firstWhere((x) => x.id == garmentId);
@@ -526,6 +524,7 @@ class LocalDatabase {
         'worker_id': workerId,
       });
       g.status = GarmentStatus.ready;
+      if (g.readyAt.isEmpty) g.readyAt = nowIso();
       g.shelfCode = shelf;
       if (workerId.isNotEmpty) g.workerId = workerId;
       await _writeInvoice(tx, inv);
@@ -533,16 +532,44 @@ class LocalDatabase {
     return inv;
   }
 
-  /// اولین خانهٔ خالی قفسه
-  Future<String?> firstFreeShelf(BranchSettings s) async {
+  /// همهٔ خانه‌های خالی قفسه‌ها به ترتیب (قفسهٔ اول، ردیف به ردیف)
+  Future<List<String>> freeShelves(BranchSettings s) async {
     final used = (await shelfMap()).keys.toSet();
-    for (var r = 0; r < s.shelfRows; r++) {
-      for (var c = 0; c < s.shelfColumns; c++) {
-        final code = shelfCode(r, c);
-        if (!used.contains(code)) return code;
-      }
+    return [
+      for (final u in s.shelfUnits)
+        for (final code in u.allCodes)
+          if (!used.contains(code)) code,
+    ];
+  }
+
+  /// اولین خانهٔ خالی قفسه
+  Future<String?> firstFreeShelf(BranchSettings s) async => (await freeShelves(s)).firstOrNull;
+
+  /// فاکتورهایی که شمارهٔ آن‌ها با ورودی (با یا بدون کد شعبه) شروع می‌شود؛ تطبیق کامل اول می‌آید
+  Future<List<Invoice>> findInvoices(String input, String branchCode) async {
+    final c = enDigits(input.trim());
+    if (c.isEmpty) return [];
+    final out = <Invoice>[];
+    final seen = <String>{};
+    void add(Invoice? i) {
+      if (i != null && !i.isDraft && seen.add(i.id)) out.add(i);
     }
-    return null;
+
+    final full = c.startsWith('$branchCode-') ? c : '$branchCode-$c';
+    // شمارهٔ فاکتور (کامل یا بدون کد شعبه) یا شمارهٔ لباس (فاکتور-ردیف)
+    add(await invoiceByNo(full));
+    add(await invoiceByNo(c));
+    final parts = full.split('-');
+    if (parts.length >= 3) add(await invoiceByNo(parts.sublist(0, parts.length - 1).join('-')));
+    final rows = await db.query('invoices',
+        where: "invoice_no LIKE ? AND status != 'draft'",
+        whereArgs: ['$full%'],
+        orderBy: 'updated_at DESC',
+        limit: 30);
+    for (final r in rows) {
+      add(Invoice.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>));
+    }
+    return out;
   }
 
   /// تحویل لباس‌های انتخاب‌شده به مشتری همراه با دریافت وجه
