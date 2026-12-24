@@ -69,4 +69,19 @@ void main() {
     expect(s[0].orderAmount, '۶۰۰٬۰۰۰');
     expect(s[0].remaining, '۵۰۰٬۰۰۰');
   });
+
+  test('نوع چاپ، فوری و چاپ تک‌لباس', () {
+    final inv = Invoice(id: 'i', invoiceNo: '100', garments: [
+      Garment(id: 'a', printTypeName: 'چاپ کامپیوتری', urgent: true),
+      Garment(id: 'b', printTypeName: 'چاپ دستی'),
+    ]);
+    final all = InvoiceSheet.build(invoice: inv, settings: BranchSettings(), designs: {});
+    expect(all.length, 2);
+    expect(all[0].urgent, true);
+    final one = InvoiceSheet.build(invoice: inv, settings: BranchSettings(), designs: {}, onlyGarmentId: 'b');
+    expect(one.length, 1);
+    expect(one[0].printType, 'چاپ دستی');
+    expect(one[0].pageNo, 2);
+    expect(one[0].pageCount, 2);
+  });
 }

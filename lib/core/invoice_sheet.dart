@@ -27,6 +27,8 @@ class InvoiceSheet {
     required this.garmentCode,
     required this.pageNo,
     required this.pageCount,
+    required this.printType,
+    required this.urgent,
     required this.customerName,
     required this.customerPhone,
     required this.date,
@@ -49,6 +51,8 @@ class InvoiceSheet {
   final String garmentCode;
   final int pageNo;
   final int pageCount;
+  final String printType;
+  final bool urgent;
   final String customerName;
   final String customerPhone;
   final String date;
@@ -68,12 +72,14 @@ class InvoiceSheet {
     required BranchSettings settings,
     required Map<String, GarmentDesign> designs,
     String userName = '',
+    String? onlyGarmentId,
   }) {
     final list = invoice.garments.where((g) => g.status != GarmentStatus.returned).toList();
     final out = <InvoiceSheet>[];
     for (var i = 0; i < list.length; i++) {
       final g = list[i];
       final d = designs[g.id];
+      if (onlyGarmentId != null && g.id != onlyGarmentId) continue;
       out.add(InvoiceSheet(
         branchName: settings.branchName,
         complexName: settings.complexName,
@@ -85,6 +91,8 @@ class InvoiceSheet {
         garmentCode: g.code,
         pageNo: i + 1,
         pageCount: list.length,
+        printType: g.printTypeName.isNotEmpty ? g.printTypeName : (d?.sizes.printTypeName ?? ''),
+        urgent: g.urgent,
         customerName: invoice.customer.name,
         customerPhone: invoice.customer.phone,
         date: jalaliFromIso(invoice.createdAt.isEmpty ? nowIso() : invoice.createdAt),

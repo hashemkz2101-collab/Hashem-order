@@ -209,15 +209,6 @@ class _OrderScreenState extends State<OrderScreen> {
             const SizedBox(width: 12),
             StatusChip(InvoiceStatus.label(_inv.status)),
           ]),
-          actions: [
-            if (_inv.invoiceNo.isNotEmpty && _inv.garments.isNotEmpty)
-              TextButton.icon(
-                onPressed: () => showInvoicePrint(context, widget.state, _inv),
-                icon: const Icon(Icons.print),
-                label: const Text('چاپ فاکتور'),
-              ),
-            const SizedBox(width: 8),
-          ],
         ),
         body: _catalog == null
             ? const Center(child: CircularProgressIndicator())
@@ -335,6 +326,14 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
+  void _printInvoice(Garment? g) {
+    if (_inv.invoiceNo.isEmpty) {
+      showMessage(context, 'ابتدا فاکتور را ثبت دائم کنید تا شماره بگیرد.', error: true);
+      return;
+    }
+    showInvoicePrint(context, widget.state, _inv, onlyGarmentId: g?.id);
+  }
+
   Widget _garmentTile(Garment g) {
     final details = <String>[
       if (g.categoryName.isNotEmpty) g.categoryName,
@@ -364,6 +363,8 @@ class _OrderScreenState extends State<OrderScreen> {
           Text(money(g.total), style: const TextStyle(fontWeight: FontWeight.bold)),
           if (editable)
             IconButton(tooltip: 'ویرایش', icon: const Icon(Icons.edit), onPressed: () => _editGarment(g)),
+          if (g.status != GarmentStatus.returned)
+            IconButton(tooltip: 'چاپ فاکتور این لباس', icon: const Icon(Icons.print_outlined), onPressed: () => _printInvoice(g)),
           if (g.status != GarmentStatus.returned)
             TextButton.icon(
               onPressed: () => _openDesigner(g),
@@ -429,6 +430,12 @@ class _OrderScreenState extends State<OrderScreen> {
               icon: const Icon(Icons.check_circle_outline),
               label: Text(_inv.isDraft ? 'ثبت دائم فاکتور' : 'ثبت تغییرات و پرداخت'),
             ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : () => _printInvoice(null),
+            icon: const Icon(Icons.print),
+            label: const Text('چاپ فاکتور (همهٔ لباس‌ها)'),
+          ),
           if (_inv.registeredBy.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text('ثبت‌کننده: ${_inv.registeredBy} · ${jalaliFromIso(_inv.finalizedAt)}',

@@ -20,7 +20,7 @@ import '../widgets/ui.dart';
 const double _pageW = 794;
 const double _pageH = 1123;
 
-Future<void> showInvoicePrint(BuildContext context, AppState state, Invoice invoice) async {
+Future<void> showInvoicePrint(BuildContext context, AppState state, Invoice invoice, {String? onlyGarmentId}) async {
   final designs = <String, GarmentDesign>{};
   for (final g in invoice.garments) {
     final json = await state.db.loadDesignJson(g.id);
@@ -31,6 +31,7 @@ Future<void> showInvoicePrint(BuildContext context, AppState state, Invoice invo
     settings: state.settings,
     designs: designs,
     userName: state.user?.displayName ?? '',
+    onlyGarmentId: onlyGarmentId,
   );
   if (!context.mounted) return;
   if (sheets.isEmpty) {
@@ -226,6 +227,9 @@ class InvoiceSheetView extends StatelessWidget {
                     Text('نام: ${sheet.customerName}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 8),
                     Text('همراه: ${faDigits(sheet.customerPhone)}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    Text('نوع چاپ: ${sheet.printType}${sheet.urgent ? ' (فوری)' : ' (عادی)'}',
+                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   ]),
                 ),
                 Expanded(
