@@ -821,7 +821,10 @@ class TappeStage {
 /// طرح کامل یک لباس
 /// یک خط پاک‌کن روی یک لایه (مختصات بر حسب سانتی‌متر روی بوم)
 class EraseStroke {
-  EraseStroke({required this.canvas, required this.layer, required this.round, required this.sizeCm, required this.pts});
+  EraseStroke({required this.canvas, required this.layer, required this.round, required this.sizeCm, required this.pts, this.mirror = false});
+
+  /// قرینه نسبت به خط عمودی وسط بوم: هر نقطهٔ پاک‌شده، قرینه‌اش هم پاک می‌شود
+  final bool mirror;
   final String canvas;
   final String layer;
   final bool round;
@@ -833,6 +836,7 @@ class EraseStroke {
         'layer': layer,
         'round': round,
         'size': sizeCm,
+        if (mirror) 'mir': true,
         'pts': [for (final p in pts) [double.parse(p.dx.toStringAsFixed(2)), double.parse(p.dy.toStringAsFixed(2))]],
       };
 
@@ -854,6 +858,7 @@ class EraseStroke {
       round: j['round'] != false,
       sizeCm: ((j['size'] as num?) ?? 1).toDouble().clamp(0.1, 200).toDouble(),
       pts: pts,
+      mirror: j['mir'] == true,
     );
   }
 }
@@ -870,6 +875,7 @@ class PngItem {
     this.rotationDeg = 0,
     this.flipH = false,
     this.flipV = false,
+    this.whiteBg = false,
   });
   final String id;
   final String canvas;
@@ -878,7 +884,14 @@ class PngItem {
   int rotationDeg;
   bool flipH, flipV;
 
+  /// زمینهٔ سفید: بیرون‌زدگی ۴ میلی‌متری دور نقش پر و یکدست می‌شود (برای فایل‌های بدون زمینهٔ سفید)
+  bool whiteBg;
+
   String get layer => 'png:$id';
+
+  /// کپی با شناسهٔ تازه (برای آینه: اصل می‌ماند و یک نسخهٔ قرینه ساخته می‌شود)
+  PngItem copyWithId(String newId) => PngItem(
+      id: newId, canvas: canvas, b64: b64, x: x, y: y, widthCm: widthCm, rotationDeg: rotationDeg, flipH: flipH, flipV: flipV, whiteBg: whiteBg);
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -890,6 +903,7 @@ class PngItem {
         'rot': rotationDeg,
         'fh': flipH,
         'fv': flipV,
+        if (whiteBg) 'wb': true,
       };
 
   static PngItem? fromJson(Object? j) {
@@ -905,6 +919,7 @@ class PngItem {
       rotationDeg: (n(j['rot'], 0).round() % 360 + 360) % 360,
       flipH: j['fh'] == true,
       flipV: j['fv'] == true,
+      whiteBg: j['wb'] == true,
     );
   }
 }

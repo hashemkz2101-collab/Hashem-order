@@ -43,7 +43,7 @@ jobs:
 
       - name: Unit tests (license)
         continue-on-error: true
-        run: flutter test test/license_test.dart test/license_net_test.dart
+        run: flutter test test/license_test.dart test/license_net_test.dart test/designer_canvas_test.dart
 
       - name: Build
         run: flutter build windows --release

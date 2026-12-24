@@ -1,5 +1,7 @@
 // پیدا کردن و بارگذاری تصاویر ابزار از پوشه‌های انتخاب‌شده، از روی کد
+import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -159,6 +161,125 @@ class AssetLibrary {
   final Map<String, ui.Image> _png = {};
 
   ui.Image? png(String id) => _png[id];
+  final Map<String, ui.Size> _pngOrig = {};
+  final Map<String, ui.Image> _pngWhite = {};
+  final Map<String, double> _pngWhitePad = {};
+  final Set<String> _pngWhiteBusy = {};
+
+  /// اندازهٔ واقعی PNG روی بوم (سانتی‌متر)، مثل بقیهٔ تصویرها با ۹۶ DPI
+  ui.Size? pngCm(String id) {
+    final o = _pngOrig[id];
+    return o == null ? null : ui.Size(o.width / pxPerCmAt96Dpi, o.height / pxPerCmAt96Dpi);
+  }
+
+  ui.Image? pngWhite(String id) => _pngWhite[id];
+  double pngWhitePadCm(String id) => _pngWhitePad[id] ?? 0;
+
+  /// زمینهٔ سفید PNG: سایهٔ (silhouette) نقش به‌اندازهٔ [offsetCm] بیرون می‌آید و درون آن (حفره‌ها) یکدست پر می‌شود.
+  /// true = تازه ساخته شد.
+  Future<bool> buildPngWhite(String id, {double offsetCm = 0.4}) async {
+    if (_pngWhite.containsKey(id) || _pngWhiteBusy.contains(id)) return false;
+    final img = _png[id];
+    final cm = pngCm(id);
+    if (img == null || cm == null || cm.width <= 0) return false;
+    _pngWhiteBusy.add(id);
+    try {
+      final k = math.min(1.0, 700 / math.max(img.width, img.height));
+      final ww = math.max(1, (img.width * k).round()), hh = math.max(1, (img.height * k).round());
+      final rec = ui.PictureRecorder();
+      ui.Canvas(rec).drawImageRect(img, ui.Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+          ui.Rect.fromLTWH(0, 0, ww.toDouble(), hh.toDouble()), ui.Paint()..filterQuality = ui.FilterQuality.medium);
+      final small = await rec.endRecording().toImage(ww, hh);
+      final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+      small.dispose();
+      if (data == null) return false;
+      final px = data.buffer.asUint8List();
+      final pxPerCm = ww / cm.width;
+      final r = offsetCm * pxPerCm;
+      final pad = r.ceil() + 2;
+      final w = ww + 2 * pad, h = hh + 2 * pad;
+      const inf = 1e9;
+      final dist = Float32List(w * h)..fillRange(0, w * h, inf);
+      for (var y = 0; y < hh; y++) {
+        for (var x = 0; x < ww; x++) {
+          if (px[(y * ww + x) * 4 + 3] > 24) dist[(y + pad) * w + x + pad] = 0;
+        }
+      }
+      // فاصلهٔ تقریبی تا نزدیک‌ترین پیکسل نقش (chamfer)
+      const d1 = 1.0, d2 = 1.4142;
+      for (var y = 0; y < h; y++) {
+        for (var x = 0; x < w; x++) {
+          final i = y * w + x;
+          var v = dist[i];
+          if (x > 0) v = math.min(v, dist[i - 1] + d1);
+          if (y > 0) {
+            v = math.min(v, dist[i - w] + d1);
+            if (x > 0) v = math.min(v, dist[i - w - 1] + d2);
+            if (x < w - 1) v = math.min(v, dist[i - w + 1] + d2);
+          }
+          dist[i] = v;
+        }
+      }
+      for (var y = h - 1; y >= 0; y--) {
+        for (var x = w - 1; x >= 0; x--) {
+          final i = y * w + x;
+          var v = dist[i];
+          if (x < w - 1) v = math.min(v, dist[i + 1] + d1);
+          if (y < h - 1) {
+            v = math.min(v, dist[i + w] + d1);
+            if (x < w - 1) v = math.min(v, dist[i + w + 1] + d2);
+            if (x > 0) v = math.min(v, dist[i + w - 1] + d2);
+          }
+          dist[i] = v;
+        }
+      }
+      // حفره‌های داخل کادر هم پر شوند: هر ناحیهٔ بیرون‌ازکادر که به لبهٔ تصویر نمی‌رسد درون حساب می‌شود
+      final outside = Uint8List(w * h);
+      final queue = Int32List(w * h);
+      var qh = 0, qt = 0;
+      void push(int x, int y) {
+        final i = y * w + x;
+        if (outside[i] == 1 || dist[i] <= r) return;
+        outside[i] = 1;
+        queue[qt++] = i;
+      }
+
+      for (var x = 0; x < w; x++) {
+        push(x, 0);
+        push(x, h - 1);
+      }
+      for (var y = 0; y < h; y++) {
+        push(0, y);
+        push(w - 1, y);
+      }
+      while (qh < qt) {
+        final i = queue[qh++];
+        final x = i % w, y = i ~/ w;
+        if (x > 0) push(x - 1, y);
+        if (x < w - 1) push(x + 1, y);
+        if (y > 0) push(x, y - 1);
+        if (y < h - 1) push(x, y + 1);
+      }
+      final out = Uint8List(w * h * 4);
+      for (var i = 0; i < w * h; i++) {
+        if (outside[i] == 0) {
+          out[i * 4] = 255;
+          out[i * 4 + 1] = 255;
+          out[i * 4 + 2] = 255;
+          out[i * 4 + 3] = 255;
+        }
+      }
+      final c = Completer<ui.Image>();
+      ui.decodeImageFromPixels(out, w, h, ui.PixelFormat.rgba8888, c.complete);
+      _pngWhite[id] = await c.future;
+      _pngWhitePad[id] = pad / pxPerCm;
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _pngWhiteBusy.remove(id);
+    }
+  }
 
   ui.Size? pngSize(String id) {
     final i = _png[id];
@@ -184,6 +305,7 @@ class AssetLibrary {
         final codec = await desc.instantiateCodec(targetWidth: tw, targetHeight: th);
         final frame = await codec.getNextFrame();
         _png[id] = frame.image;
+        _pngOrig[id] = ui.Size(w.toDouble(), h.toDouble());
         return true;
       } finally {
         desc.dispose();
@@ -194,7 +316,12 @@ class AssetLibrary {
     }
   }
 
-  void dropPng(String id) => _png.remove(id)?.dispose();
+  void dropPng(String id) {
+    _png.remove(id)?.dispose();
+    _pngOrig.remove(id);
+    _pngWhite.remove(id)?.dispose();
+    _pngWhitePad.remove(id);
+  }
 
   /// رمزگشایی با کوچک‌سازی هنگام خواندن (بدون ساخت نسخهٔ کامل در حافظه)
   Future<(ui.Image, ui.Size)?> _decode(String path, {int? maxSide}) async {

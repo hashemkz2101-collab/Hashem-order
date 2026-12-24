@@ -8,6 +8,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../core/app_state.dart';
 import '../core/format.dart';
@@ -1268,6 +1269,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
           a.loadPng(g.id, base64Decode(g.b64)).then((ok) {
             if (ok && mounted) setState(() => _paintTick++);
           });
+        } else if (g.whiteBg && a.pngWhite(g.id) == null) {
+          a.buildPngWhite(g.id).then((ok) {
+            if (ok && mounted) setState(() => _paintTick++);
+          });
         }
       }
     }
@@ -1330,9 +1335,32 @@ class _DesignerScreenState extends State<DesignerScreen> {
         b64: base64Encode(bytes),
         x: l.widthCm / 2,
         y: l.heightCm / 2,
-        widthCm: math.min(l.widthCm / 3, 10.0),
+        widthCm: a.pngCm(id)?.width ?? 5, // اندازهٔ واقعی فایل؛ قابل تغییر نیست
       ));
       _selPng = id;
+    });
+  }
+
+  /// آینهٔ PNG: تصویر اصلی می‌ماند و یک کپی قرینه (نسبت به خط وسط بوم) ساخته می‌شود
+  Future<void> _mirrorPngCopy(CanvasLayout l, String id, bool horizontal) async {
+    final g = d.pngs.where((e) => e.id == id).firstOrNull;
+    final a = _assets;
+    if (g == null || a == null) return;
+    final nid = DateTime.now().microsecondsSinceEpoch.toString();
+    await a.loadPng(nid, base64Decode(g.b64));
+    if (!mounted) return;
+    final c = g.copyWithId(nid);
+    if (horizontal) {
+      c.x = l.widthCm - g.x;
+      c.flipH = !g.flipH;
+    } else {
+      c.y = l.heightCm - g.y;
+      c.flipV = !g.flipV;
+    }
+    c.rotationDeg = (360 - g.rotationDeg) % 360;
+    _changed(() {
+      d.pngs.add(c);
+      _selPng = nid;
     });
   }
 
@@ -1467,6 +1495,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
             onAddPng: () => _addPng(l),
             onSelectPng: (id) => setState(() => _selPng = id),
             onPngChanged: () => _changed(() {}),
+            onPngMirror: (id, horizontal) => _mirrorPngCopy(l, id, horizontal),
             onPngDelete: (id) => _changed(() {
               d.pngs.removeWhere((g) => g.id == id);
               d.erasures.removeWhere((e) => e.layer == 'png:$id');
@@ -1524,6 +1553,7 @@ class _CanvasView extends StatefulWidget {
     this.onSelectPng,
     this.onPngChanged,
     this.onPngDelete,
+    this.onPngMirror,
   });
   final CanvasLayout layout;
   final AssetLibrary assets;
@@ -1550,6 +1580,9 @@ class _CanvasView extends StatefulWidget {
   final VoidCallback? onPngChanged;
   final void Function(String id)? onPngDelete;
 
+  /// آینه: کپی قرینه (true = نسبت به خط عمودی وسط بوم)
+  final void Function(String id, bool horizontal)? onPngMirror;
+
   @override
   State<_CanvasView> createState() => _CanvasViewState();
 }
@@ -1560,7 +1593,10 @@ class _CanvasViewState extends State<_CanvasView> {
   _CanvasTool _tool0 = _CanvasTool.pan;
   String _activeLayer = '';
   bool _eraserRound = true;
+  bool _eraserMirror = false;
   double _eraserCm = 2;
+  Offset? _hover; // مکان موس روی بوم (برای نمایش اندازهٔ پاک‌کن)
+  final FocusNode _focus = FocusNode();
   EraseStroke? _live;
   String _dragPng = '';
 
@@ -1579,6 +1615,7 @@ class _CanvasViewState extends State<_CanvasView> {
   void dispose() {
     _baseTimer?.cancel();
     _base?.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -1658,14 +1695,14 @@ class _CanvasViewState extends State<_CanvasView> {
 
   PngItem? _pngAt(Offset p) {
     for (final g in widget.layout.pngs.reversed) {
-      final sz = widget.assets.pngSize(g.id);
-      if (sz == null || sz.width <= 0) continue;
-      final h = g.widthCm * sz.height / sz.width;
+      final real = widget.assets.pngCm(g.id);
+      if (real == null || real.width <= 0) continue;
+      final gw = real.width, h = real.height;
       final a = -g.rotationDeg * math.pi / 180;
       final dx = p.dx - g.x, dy = p.dy - g.y;
       final lx = dx * math.cos(a) - dy * math.sin(a);
       final ly = dx * math.sin(a) + dy * math.cos(a);
-      if (lx.abs() <= g.widthCm / 2 && ly.abs() <= h / 2) return g;
+      if (lx.abs() <= gw / 2 && ly.abs() <= h / 2) return g;
     }
     return null;
   }
@@ -1687,7 +1724,7 @@ class _CanvasViewState extends State<_CanvasView> {
       setState(() => _activeLayer = l);
     }
     setState(() => _live = EraseStroke(
-        canvas: widget.layout.title, layer: _activeLayer, round: _eraserRound, sizeCm: _eraserCm, pts: [p]));
+        canvas: widget.layout.title, layer: _activeLayer, round: _eraserRound, sizeCm: _eraserCm, pts: [p], mirror: _eraserMirror));
   }
 
   void _extendStroke(Offset p) {
@@ -1737,6 +1774,11 @@ class _CanvasViewState extends State<_CanvasView> {
         if (tool == _CanvasTool.erase) ...[
           ChoiceChip(label: const Text('گرد'), selected: _eraserRound, onSelected: (_) => setState(() => _eraserRound = true)),
           ChoiceChip(label: const Text('مربعی'), selected: !_eraserRound, onSelected: (_) => setState(() => _eraserRound = false)),
+          FilterChip(
+            label: const Text('قرینه (خط عمودی وسط بوم)'),
+            selected: _eraserMirror,
+            onSelected: (v) => setState(() => _eraserMirror = v),
+          ),
           const Text('اندازه:', style: TextStyle(fontSize: 12)),
           SizedBox(
             width: 160,
@@ -1775,32 +1817,20 @@ class _CanvasViewState extends State<_CanvasView> {
             onPressed: () => _png((g) => g.rotationDeg = (g.rotationDeg + 45) % 360)),
         Text('${faDigits('${g.rotationDeg}')}°', style: const TextStyle(fontSize: 12)),
         IconButton(
-            tooltip: 'آینهٔ افقی (نسبت به خط عمودی وسط بوم)',
+            tooltip: 'آینهٔ افقی: کپی قرینه نسبت به خط عمودی وسط بوم (اصل می‌ماند)',
             icon: const Icon(Icons.flip),
-            onPressed: () => _png((g) {
-                  g.x = widget.layout.widthCm - g.x;
-                  g.rotationDeg = (360 - g.rotationDeg) % 360;
-                  g.flipH = !g.flipH;
-                })),
+            onPressed: () => widget.onPngMirror?.call(g.id, true)),
         IconButton(
-            tooltip: 'آینهٔ عمودی (نسبت به خط افقی وسط بوم)',
+            tooltip: 'آینهٔ عمودی: کپی قرینه نسبت به خط افقی وسط بوم (اصل می‌ماند)',
             icon: Transform.rotate(angle: math.pi / 2, child: const Icon(Icons.flip)),
-            onPressed: () => _png((g) {
-                  g.y = widget.layout.heightCm - g.y;
-                  g.rotationDeg = (360 - g.rotationDeg) % 360;
-                  g.flipV = !g.flipV;
-                })),
-        const Text('عرض:', style: TextStyle(fontSize: 12)),
-        SizedBox(
-          width: 150,
-          child: Slider(
-            value: g.widthCm.clamp(0.5, math.max(1.0, widget.layout.widthCm * 2)).toDouble(),
-            min: 0.5,
-            max: math.max(1.0, widget.layout.widthCm * 2),
-            onChanged: (v) => _png((g) => g.widthCm = double.parse(v.toStringAsFixed(1))),
-          ),
+            onPressed: () => widget.onPngMirror?.call(g.id, false)),
+        Text('اندازهٔ واقعی: ${faDigits(fmtNum(widget.assets.pngCm(g.id)?.width ?? g.widthCm))}×${faDigits(fmtNum(widget.assets.pngCm(g.id)?.height ?? 0))} سانتی‌متر',
+            style: const TextStyle(fontSize: 12)),
+        FilterChip(
+          label: const Text('زمینهٔ سفید (آفست ۴ میلی‌متر)'),
+          selected: g.whiteBg,
+          onSelected: (v) => _png((g) => g.whiteBg = v),
         ),
-        Text('${faDigits(fmtNum(g.widthCm))} سانتی‌متر', style: const TextStyle(fontSize: 12)),
         IconButton(
             tooltip: 'حذف تصویر',
             icon: const Icon(Icons.delete_outline, color: Colors.red),
@@ -1917,6 +1947,7 @@ class _CanvasViewState extends State<_CanvasView> {
       final cursor = switch (tool) {
         _CanvasTool.pan => SystemMouseCursors.grab,
         _CanvasTool.select => canEdit ? SystemMouseCursors.move : SystemMouseCursors.click,
+        _CanvasTool.erase => SystemMouseCursors.none,
         _ => SystemMouseCursors.precise,
       };
 
@@ -1967,7 +1998,17 @@ class _CanvasViewState extends State<_CanvasView> {
         }
       }
 
-      return Listener(
+      return Focus(
+        focusNode: _focus,
+        onKeyEvent: (node, e) {
+          if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.delete && widget.selectedPng.isNotEmpty) {
+            widget.onPngDelete?.call(widget.selectedPng);
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: Listener(
+        onPointerDown: (_) => _focus.requestFocus(),
         onPointerSignal: (e) {
           if (e is PointerScrollEvent) {
             final f = e.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
@@ -2014,15 +2055,35 @@ class _CanvasViewState extends State<_CanvasView> {
             },
             child: MouseRegion(
               cursor: cursor,
+              onHover: (e) {
+                if (tool == _CanvasTool.erase) setState(() => _hover = e.localPosition);
+              },
+              onExit: (_) {
+                if (_hover != null) setState(() => _hover = null);
+              },
               child: SizedBox(
                 width: c.maxWidth,
                 height: c.maxHeight,
                 child: Stack(clipBehavior: Clip.none, children: [
                   Positioned(left: origin.dx, top: origin.dy, width: size.width, height: size.height, child: paint),
+                  if (tool == _CanvasTool.erase && _hover != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _BrushPainter(
+                            center: _hover!,
+                            sizePx: _eraserCm * scale,
+                            round: _eraserRound,
+                            mirrorCenter: _eraserMirror ? Offset(2 * (origin.dx + size.width / 2) - _hover!.dx, _hover!.dy) : null,
+                          ),
+                        ),
+                      ),
+                    ),
                 ]),
               ),
             ),
           ),
+        ),
         ),
       );
     });
@@ -2031,4 +2092,45 @@ class _CanvasViewState extends State<_CanvasView> {
       Expanded(child: Directionality(textDirection: TextDirection.rtl, child: Column(children: [_strip(), Expanded(child: view)]))),
     ]);
   }
+}
+
+
+/// نشانگر پاک‌کن کنار اشاره‌گر موس: دایره یا مربع به اندازهٔ واقعی پاک‌کن (و قرینه‌اش)
+class _BrushPainter extends CustomPainter {
+  _BrushPainter({required this.center, required this.sizePx, required this.round, this.mirrorCenter});
+  final Offset center;
+  final double sizePx;
+  final bool round;
+  final Offset? mirrorCenter;
+
+  void _one(Canvas canvas, Offset c) {
+    final fill = Paint()..color = const Color(0x22E53935);
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..color = const Color(0xFFE53935);
+    final cross = Paint()
+      ..strokeWidth = 1
+      ..color = const Color(0xFF263238);
+    if (round) {
+      canvas.drawCircle(c, sizePx / 2, fill);
+      canvas.drawCircle(c, sizePx / 2, line);
+    } else {
+      final r = Rect.fromCenter(center: c, width: sizePx, height: sizePx);
+      canvas.drawRect(r, fill);
+      canvas.drawRect(r, line);
+    }
+    canvas.drawLine(c.translate(-5, 0), c.translate(5, 0), cross);
+    canvas.drawLine(c.translate(0, -5), c.translate(0, 5), cross);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _one(canvas, center);
+    if (mirrorCenter != null) _one(canvas, mirrorCenter!);
+  }
+
+  @override
+  bool shouldRepaint(_BrushPainter o) =>
+      o.center != center || o.sizePx != sizePx || o.round != round || o.mirrorCenter != mirrorCenter;
 }

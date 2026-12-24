@@ -87,7 +87,7 @@ class LayoutPainter extends CustomPainter {
       canvas.drawRect(body, Paint()..color = const Color(0xB3FFFFFF));
       _drawLayer(canvas, body, activeLayer);
     }
-    if (!forPrint && liveStroke != null) paintErase(canvas, liveStroke!, preview: const Color(0x66E53935));
+    if (!forPrint && liveStroke != null) paintErase(canvas, liveStroke!, preview: const Color(0x66E53935), mirrorW: liveStroke!.mirror ? layout.widthCm : null);
     if (!forPrint && selectedPng.isNotEmpty) {
       for (final g in layout.pngs) {
         if (g.id == selectedPng) {
@@ -183,14 +183,14 @@ class LayoutPainter extends CustomPainter {
     }
     if (strokes.isNotEmpty) {
       for (final e in strokes) {
-        paintErase(canvas, e);
+        paintErase(canvas, e, mirrorW: e.mirror ? layout.widthCm : null);
       }
       canvas.restore();
     }
   }
 
   /// خط پاک‌کن: روی لایهٔ ذخیره‌شده (saveLayer) با blend=clear
-  static void paintErase(Canvas canvas, EraseStroke e, {Color? preview}) {
+  static void paintErase(Canvas canvas, EraseStroke e, {Color? preview, double? mirrorW}) {
     final paint = Paint()..isAntiAlias = true;
     if (preview == null) {
       paint.blendMode = BlendMode.clear;
@@ -198,12 +198,17 @@ class LayoutPainter extends CustomPainter {
       paint.color = preview;
     }
     final r = e.sizeCm / 2;
-    void stamp(Offset c) {
+    void stamp1(Offset c) {
       if (e.round) {
         canvas.drawCircle(c, r, paint);
       } else {
         canvas.drawRect(Rect.fromCenter(center: c, width: e.sizeCm, height: e.sizeCm), paint);
       }
+    }
+
+    void stamp(Offset c) {
+      stamp1(c);
+      if (mirrorW != null) stamp1(Offset(mirrorW - c.dx, c.dy));
     }
 
     final step = (e.sizeCm / 4).clamp(0.05, 50).toDouble();
@@ -220,7 +225,11 @@ class LayoutPainter extends CustomPainter {
   Rect _pngRect(PngItem g) {
     final sz = assets.pngSize(g.id);
     final ar = (sz == null || sz.width <= 0) ? 1.0 : sz.height / sz.width;
-    return Rect.fromCenter(center: Offset.zero, width: g.widthCm, height: g.widthCm * ar);
+    // اندازهٔ واقعی فایل (۹۶ DPI) و غیرقابل تغییر
+    final real = assets.pngCm(g.id);
+    final w = real?.width ?? g.widthCm;
+    final h = real?.height ?? g.widthCm * ar;
+    return Rect.fromCenter(center: Offset.zero, width: w, height: h);
   }
 
   void _pngTransform(Canvas canvas, PngItem g) {
@@ -234,6 +243,11 @@ class LayoutPainter extends CustomPainter {
     if (img == null) return;
     canvas.save();
     _pngTransform(canvas, g);
+    final white = g.whiteBg ? assets.pngWhite(g.id) : null;
+    if (white != null) {
+      canvas.drawImageRect(white, Rect.fromLTWH(0, 0, white.width.toDouble(), white.height.toDouble()),
+          _pngRect(g).inflate(assets.pngWhitePadCm(g.id)), _imgPaint);
+    }
     canvas.drawImageRect(img, Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), _pngRect(g), _imgPaint);
     canvas.restore();
   }
@@ -453,6 +467,7 @@ class LayoutPainter extends CustomPainter {
       activeLayer != old.activeLayer ||
       selectedPng != old.selectedPng ||
       !identical(liveStroke, old.liveStroke) ||
+      liveStroke?.mirror != old.liveStroke?.mirror ||
       liveStroke?.pts.length != old.liveStroke?.pts.length ||
       forPrint != old.forPrint ||
       !identical(base, old.base);
