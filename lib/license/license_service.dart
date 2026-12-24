@@ -9,6 +9,7 @@ import 'device_id.dart';
 import 'jalali_cal.dart';
 import 'license_config.dart';
 import 'license_logic.dart';
+import 'license_net.dart';
 import 'license_store.dart';
 import 'license_token.dart';
 
@@ -24,23 +25,19 @@ class ApiResult {
 
 class LicenseApi {
   Future<ApiResult> post(String path, Map<String, dynamic> body) async {
+    final url = licenseUrl(LicenseConfig.serverUrl, path);
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
     try {
-      final req = await client.postUrl(Uri.parse('${LicenseConfig.serverUrl}$path'));
+      final req = await client.postUrl(Uri.parse(url));
       req.headers.contentType = ContentType.json;
+      req.followRedirects = false;
       req.add(utf8.encode(jsonEncode(body)));
       final res = await req.close().timeout(const Duration(seconds: 20));
-      final text = await res.transform(utf8.decoder).join();
-      final j = jsonDecode(text);
-      return ApiResult(status: res.statusCode, body: j is Map<String, dynamic> ? j : const {});
-    } on HandshakeException {
-      return ApiResult(networkError: 'گواهی HTTPS سرور معتبر نیست (تاریخ ویندوز را هم بررسی کنید).');
-    } on SocketException {
-      return ApiResult(networkError: 'اتصال به اینترنت یا سرور لایسنس برقرار نشد.');
-    } on TimeoutException {
-      return ApiResult(networkError: 'سرور لایسنس پاسخ نداد؛ کمی بعد دوباره تلاش کنید.');
-    } catch (_) {
-      return ApiResult(networkError: 'پاسخ نامعتبر از سرور لایسنس.');
+      final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+      final o = classifyResponse(res.statusCode, text, url);
+      return ApiResult(status: o.status, body: o.body, networkError: o.failure);
+    } catch (e) {
+      return ApiResult(networkError: describeNetworkError(e, url));
     } finally {
       client.close(force: true);
     }
@@ -177,9 +174,13 @@ class LicenseService extends ChangeNotifier {
     'not_found': 'لایسنس در سرور پیدا نشد.',
     'bad_request': 'درخواست نامعتبر بود.',
     'https_required': 'ارتباط امن (HTTPS) لازم است.',
+    'server_error': 'خطای داخلی سرور لایسنس؛ error_log هاست را بررسی کنید.',
+    'sodium_missing': 'افزونهٔ PHP «sodium» روی هاست فعال نیست؛ در cPanel فعال کنید.',
+    'server_misconfigured': 'تنظیمات سرور لایسنس (کلید یا دیتابیس) کامل نیست.',
   };
 
-  String _msg(ApiResult r) => r.networkError ?? _errors[r.error] ?? 'خطای سرور لایسنس. بعداً دوباره تلاش کنید.';
+  String _msg(ApiResult r) =>
+      r.networkError ?? _errors[r.error] ?? 'خطای سرور لایسنس (کد: ${r.error}، HTTP ${r.status}).';
 
   /// null = موفق، وگرنه پیام خطا
   Future<String?> activate(String code) => _online('/v1/activate', {'code': code.trim()}, const {'license'});
