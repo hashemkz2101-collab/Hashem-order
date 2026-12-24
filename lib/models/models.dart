@@ -13,6 +13,7 @@ class BranchSettings {
   String phone;
   String address;
   String invoiceFooter;
+  String logoPath; // لوگوی فروشگاه برای چاپ فاکتور
   int scarfPrice; // روسری
   int jantakPrice; // جان‌تک
   int cuttingPrice; // برش
@@ -26,6 +27,7 @@ class BranchSettings {
     this.phone = '',
     this.address = '',
     this.invoiceFooter = '',
+    this.logoPath = '',
     this.scarfPrice = 0,
     this.jantakPrice = 0,
     this.cuttingPrice = 0,
@@ -42,6 +44,7 @@ class BranchSettings {
         'phone': phone,
         'address': address,
         'invoiceFooter': invoiceFooter,
+        'logoPath': logoPath,
         'scarfPrice': scarfPrice,
         'jantakPrice': jantakPrice,
         'cuttingPrice': cuttingPrice,
@@ -56,6 +59,7 @@ class BranchSettings {
         phone: _s(j['phone']),
         address: _s(j['address']),
         invoiceFooter: _s(j['invoiceFooter']),
+        logoPath: _s(j['logoPath']),
         scarfPrice: _i(j['scarfPrice']),
         jantakPrice: _i(j['jantakPrice']),
         cuttingPrice: _i(j['cuttingPrice']),

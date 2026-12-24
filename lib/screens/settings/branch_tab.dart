@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/app_state.dart';
@@ -15,11 +18,13 @@ class BranchTab extends StatefulWidget {
 
 class _BranchTabState extends State<BranchTab> {
   late final Map<String, TextEditingController> f;
+  String _logo = '';
 
   @override
   void initState() {
     super.initState();
     final s = widget.state.settings;
+    _logo = s.logoPath;
     TextEditingController t(String v) => TextEditingController(text: v);
     TextEditingController m(int v) => TextEditingController(text: v == 0 ? '' : money(v, withUnit: false));
     f = {
@@ -55,6 +60,7 @@ class _BranchTabState extends State<BranchTab> {
       phone: f['phone']!.text.trim(),
       address: f['address']!.text.trim(),
       invoiceFooter: f['footer']!.text.trim(),
+      logoPath: _logo,
       scarfPrice: parseInt(f['scarf']!.text) ?? 0,
       jantakPrice: parseInt(f['jantak']!.text) ?? 0,
       cuttingPrice: parseInt(f['cutting']!.text) ?? 0,
@@ -94,6 +100,34 @@ class _BranchTabState extends State<BranchTab> {
                 _text('phone', 'تلفن'),
                 _text('address', 'آدرس', lines: 2),
                 _text('footer', 'متن پایین فاکتور', lines: 2),
+                Row(children: [
+                  Container(
+                    width: 96,
+                    height: 64,
+                    decoration: BoxDecoration(border: Border.all(color: Colors.black26)),
+                    alignment: Alignment.center,
+                    child: _logo.isNotEmpty && File(_logo).existsSync()
+                        ? Image.file(File(_logo), fit: BoxFit.contain)
+                        : const Text('بدون لوگو', style: TextStyle(color: Colors.black54)),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final x = await openFile(acceptedTypeGroups: const [
+                        XTypeGroup(label: 'تصویر', extensions: ['png', 'jpg', 'jpeg']),
+                      ]);
+                      if (x != null) setState(() => _logo = x.path);
+                    },
+                    icon: const Icon(Icons.image),
+                    label: const Text('انتخاب لوگوی فروشگاه (برای چاپ فاکتور)'),
+                  ),
+                  if (_logo.isNotEmpty)
+                    IconButton(
+                      tooltip: 'حذف لوگو',
+                      onPressed: () => setState(() => _logo = ''),
+                      icon: const Icon(Icons.close),
+                    ),
+                ]),
               ]),
             ),
             SectionCard(

@@ -533,6 +533,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
       StageSection(title: 'کد تپه', children: [
         TextValueField(key: const ValueKey('tappe'), label: 'کد تپه', value: t.code, width: 160, onChanged: (v) => upd(() => t.code = v)),
         const SizedBox(height: 8),
+        TextValueField(key: const ValueKey('note-tappe'), label: 'توضیحات تپه (در فاکتور)', value: d.notes['tappe'] ?? '', ltr: false,
+            onChanged: (v) => _changed(() => d.notes['tappe'] = v)),
+        const SizedBox(height: 8),
         Container(
           height: 180,
           decoration: BoxDecoration(color: Colors.white, border: Border.all(color: Colors.black12)),
@@ -598,6 +601,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
     final p = _preset;
     final current = _models.where((m) => m.id == d.modelId).firstOrNull;
     return [
+      StageSection(title: 'توضیحات (در فاکتور)', children: [
+        TextValueField(key: const ValueKey('note-model'), label: 'توضیحات مدل', value: d.notes['model'] ?? '', ltr: false,
+            onChanged: (v) => _changed(() => d.notes['model'] = v)),
+      ]),
       StageSection(
         title: 'انتخاب مدل',
         actions: [
@@ -989,6 +996,14 @@ class _DesignerScreenState extends State<DesignerScreen> {
   List<Widget> _trimEditor(BodyTrim t, {required bool front}) {
     final rk = t.rekab;
     return [
+      if (front)
+        StageSection(title: 'توضیحات (در فاکتور)', children: [
+          TextValueField(key: const ValueKey('note-rekab'), label: 'توضیحات رکب', value: d.notes['rekab'] ?? '', ltr: false,
+              onChanged: (v) => _changed(() => d.notes['rekab'] = v)),
+          const SizedBox(height: 8),
+          TextValueField(key: const ValueKey('note-daman'), label: 'توضیحات دامن', value: d.notes['daman'] ?? '', ltr: false,
+              onChanged: (v) => _changed(() => d.notes['daman'] = v)),
+        ]),
       StageSection(title: 'دامن (ابزارها افقی، از کف به بالا)', children: [
         NumField(label: 'فاصله از کف', value: t.damanFloorMm, width: 120, step: 1,
             onChanged: (v) => _changed(() => t.damanFloorMm = v)),
@@ -1232,6 +1247,15 @@ class _DesignerScreenState extends State<DesignerScreen> {
   List<Widget> _scarfEditor() => [
         if (!widget.garment.scarf)
           const Text('در فاکتور برای این لباس روسری انتخاب نشده است.', style: TextStyle(color: Colors.black54)),
+        const SizedBox(height: 8),
+        NumField(
+          key: const ValueKey('scarf-count'),
+          label: 'تعداد گل روسری',
+          value: d.scarfFlowerCount.toDouble(),
+          width: 140,
+          step: 1,
+          onChanged: (v) => _changed(() => d.scarfFlowerCount = v.round().clamp(0, 999)),
+        ),
         const SizedBox(height: 8),
         TextValueField(key: const ValueKey('scarf'), label: 'توضیحات روسری', value: d.scarfNote, ltr: false, maxLines: 5,
             onChanged: (v) => _changed(() => d.scarfNote = v)),

@@ -972,6 +972,9 @@ class GarmentDesign {
   String scarfNote = '';
   int scarfExtraFee = 0;
 
+  /// تعداد گل روسری (برای چاپ فاکتور)
+  int scarfFlowerCount = 0;
+
   /// عرض کاغذ رول برای خروجی چاپ (سانتی‌متر)
   double paperWidthCm = 0;
 
@@ -1011,6 +1014,7 @@ class GarmentDesign {
         'pngs': pngs.map((e) => e.toJson()).toList(),
         'scarfNote': scarfNote,
         'scarfExtraFee': scarfExtraFee,
+        'scarfFlowerCount': scarfFlowerCount,
         'paperWidthCm': paperWidthCm,
         'notes': notes,
       });
@@ -1052,6 +1056,7 @@ class GarmentDesign {
     d.pngs = ll(j['pngs']).map(PngItem.fromJson).whereType<PngItem>().toList();
     d.scarfNote = ss(j['scarfNote']);
     d.scarfExtraFee = ii(j['scarfExtraFee']);
+    d.scarfFlowerCount = ii(j['scarfFlowerCount']);
     d.paperWidthCm = dd(j['paperWidthCm']);
     d.notes = mm(j['notes']).map((k, v) => MapEntry(k, '$v'));
     return d;

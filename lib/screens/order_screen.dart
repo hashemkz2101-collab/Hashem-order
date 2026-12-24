@@ -1,3 +1,4 @@
+import 'invoice_print.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -208,6 +209,15 @@ class _OrderScreenState extends State<OrderScreen> {
             const SizedBox(width: 12),
             StatusChip(InvoiceStatus.label(_inv.status)),
           ]),
+          actions: [
+            if (_inv.invoiceNo.isNotEmpty && _inv.garments.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => showInvoicePrint(context, widget.state, _inv),
+                icon: const Icon(Icons.print),
+                label: const Text('چاپ فاکتور'),
+              ),
+            const SizedBox(width: 8),
+          ],
         ),
         body: _catalog == null
             ? const Center(child: CircularProgressIndicator())

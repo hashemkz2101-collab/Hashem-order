@@ -1,3 +1,4 @@
+import 'invoice_print.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -153,12 +154,17 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
             ? null
             : PopupMenuButton<String>(
                 onSelected: (v) async {
+                  if (v == 'print') {
+                    await showInvoicePrint(context, widget.state, inv);
+                    return;
+                  }
                   final changed = v == 'pay'
                       ? await showPaymentDialog(context, widget.state, inv)
                       : await showReturnDialog(context, widget.state, inv);
                   if (changed) _load();
                 },
                 itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'print', child: Text('چاپ فاکتور')),
                   PopupMenuItem(value: 'pay', child: Text('دریافت وجه')),
                   PopupMenuItem(value: 'return', child: Text('برگشت و بازپرداخت')),
                 ],
