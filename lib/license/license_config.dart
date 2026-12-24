@@ -9,7 +9,7 @@ class LicenseConfig {
   );
 
   /// کلید عمومی Ed25519 ریشه (Base64، ۳۲ بایت)
-  static const String rootPublicKeyB64 = '05tmoRt0jqfxd668kcl868QaTPbTdChlFaRoqm/+Ko0=';
+  static const String rootPublicKeyB64 = 'mk2PK0kKToln7dVJQ4EWXvH0v4LHn45pKCfL2uNubL8=';
 
   static const String appVersion = '1.0.0';
 
