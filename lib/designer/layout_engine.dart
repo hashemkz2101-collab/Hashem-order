@@ -153,15 +153,6 @@ class CanvasLayout {
     _cur = name == null ? null : (collapseJig && name.startsWith('jig.') ? 'jig' : name);
   }
 
-  /// لایهٔ [l] را در ترتیب رسم پشت لایهٔ [before] می‌برد (اگر هر دو وجود داشته باشند)
-  void moveLayerBefore(String l, String before) {
-    final i = layerOrder.indexOf(l), j = layerOrder.indexOf(before);
-    if (i < 0 || j < 0 || i < j) return;
-    layerOrder
-      ..removeAt(i)
-      ..insert(j, l);
-  }
-
   /// پایان ساخت: برچسب لایهٔ باقی‌مانده‌ها
   void finish() {
     _flush();
@@ -417,8 +408,6 @@ class LayoutEngine {
       inner += h;
     }
     out.setLayer(null);
-    // رکب پشت دامن (و تپه‌های وسط آن) رسم می‌شود؛ زمینهٔ سفید رکب روی ابزارهای وسط نمی‌افتد
-    out.moveLayerBefore('rekab', 'daman');
     return damanTop;
   }
 
@@ -702,6 +691,8 @@ class LayoutEngine {
         mask = Path.combine(PathOperation.intersect, mask, fr);
       }
       for (final b in out.bands) {
+        // رکب و دامنِ بدن داخل جیگ دیده نمی‌شوند (hide)؛ جای آن‌ها از تپه‌های وسط زیح کم نشود
+        if (b.hide != null) continue;
         mask = Path.combine(PathOperation.difference, mask, _bandShape(b));
       }
       for (final k in kodokRects) {
