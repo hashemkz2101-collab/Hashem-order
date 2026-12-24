@@ -314,6 +314,7 @@ class RowsEditor extends StatelessWidget {
     this.selectedId = '',
     this.onSelect,
     this.showRepeatGap = false,
+    this.repeatGapLabel = 'فاصله تکرار',
     this.allowMirror = false,
   });
 
@@ -331,6 +332,7 @@ class RowsEditor extends StatelessWidget {
   final String selectedId;
   final ValueChanged<String>? onSelect;
   final bool showRepeatGap;
+  final String repeatGapLabel;
 
   /// گزینهٔ آینه (وارونه کردن ابزار). جهت آینه خودکار از جهت نوار می‌آید:
   /// در ردیف افقی (دامن) آینه عمودی می‌شود، در ردیف عمودی (رکب) آینه افقی.
@@ -439,7 +441,7 @@ class RowsEditor extends StatelessWidget {
           if (showRepeatGap)
             NumField(
               key: ValueKey('rg-${r.id}'),
-              label: 'فاصله تکرار',
+              label: repeatGapLabel,
               value: r.repeatGapMm,
               width: 80,
               onChanged: (v) {

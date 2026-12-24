@@ -49,6 +49,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
   bool _loading = true;
   bool _dirty = false;
   bool _advanced = false;
+  bool _advDaman = false; // تنظیمات تکمیلی دامن
+  bool _advRekab = false; // تنظیمات تکمیلی رکب
   String _selected = '';
   String _selPng = '';
   int _paintTick = 0;
@@ -146,6 +148,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
       d.stage = s;
       _selected = '';
       _advanced = false;
+      _advDaman = false;
+      _advRekab = false;
     });
     if (_dirty) _save(quiet: true);
   }
@@ -989,15 +993,35 @@ class _DesignerScreenState extends State<DesignerScreen> {
         NumField(label: 'فاصله از کف', value: t.damanFloorMm, width: 120, step: 1,
             onChanged: (v) => _changed(() => t.damanFloorMm = v)),
         const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            label: const Text('تنظیمات تکمیلی'),
+            selected: _advDaman,
+            onSelected: (v) => setState(() => _advDaman = v),
+          ),
+        ),
+        const SizedBox(height: 8),
         RowsEditor(rows: t.daman, onChanged: () => _changed(), advanced: true,
             maxRows: _preset?.damanToolCount == null ? 12 : 12,
             allowMirror: true,
+            showRepeatGap: _advDaman,
             selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         CapCenterButtons(rows: t.daman, onChanged: () => _changed()),
       ]),
       StageSection(title: 'رکب (ابزارها عمودی، از کنار زیح به بیرون؛ چپ و راست قرینه)', children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: FilterChip(
+            label: const Text('تنظیمات تکمیلی'),
+            selected: _advRekab,
+            onSelected: (v) => setState(() => _advRekab = v),
+          ),
+        ),
+        const SizedBox(height: 8),
         RowsEditor(rows: rk.rows, onChanged: () => _changed(), advanced: true, allowCap: false, showSource: true,
             gapLabel: 'فاصله افقی', maxRows: 12,
+            showRepeatGap: _advRekab, repeatGapLabel: 'فاصله عمودی',
             allowMirror: true,
             selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         const SizedBox(height: 8),
