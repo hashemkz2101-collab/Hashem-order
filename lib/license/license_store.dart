@@ -4,46 +4,10 @@ import 'dart:typed_data';
 
 import 'win_native.dart';
 
-/// آنچه روی دیسک از لایسنس نگه می‌داریم: یا یک توکن امضاشده، یا یک «مهلت» مصرف‌شده
-class StoredLicense {
-  StoredLicense.token(this.token)
-      : kind = 'token',
-        gid = null,
-        start = null,
-        exp = null,
-        dev = null;
-
-  StoredLicense.grace({required String this.gid, required int this.start, required int this.exp, required List<String> this.dev})
-      : kind = 'grace',
-        token = null;
-
-  final String kind;
-  final String? token;
-  final String? gid;
-  final int? start;
-  final int? exp;
-  final List<String>? dev;
-
-  Map<String, dynamic> toJson() => kind == 'token'
-      ? {'kind': 'token', 'token': token}
-      : {'kind': 'grace', 'gid': gid, 'start': start, 'exp': exp, 'dev': dev};
-
-  static StoredLicense? fromJson(Object? j) {
-    if (j is! Map) return null;
-    if (j['kind'] == 'token' && j['token'] is String) return StoredLicense.token(j['token'] as String);
-    if (j['kind'] == 'grace' && j['gid'] is String && j['start'] is num && j['exp'] is num && j['dev'] is List) {
-      return StoredLicense.grace(
-        gid: j['gid'] as String,
-        start: (j['start'] as num).toInt(),
-        exp: (j['exp'] as num).toInt(),
-        dev: [for (final e in j['dev'] as List) '$e'],
-      );
-    }
-    return null;
-  }
-}
-
-/// «بالاترین زمان دیده‌شده» و وضعیت هم‌گام‌سازی (برای تشخیص عقب بردن ساعت)
+/// «بالاترین زمان دیده‌شده» و وضعیت هم‌گام‌سازی (برای تشخیص عقب بردن ساعت).
+/// نگه‌داری می‌شود و از نگارش ۲ به بعد، همراه خودِ لایسنس در یک فایل رمزشده
+/// ذخیره می‌شود؛ جداکردنِ این دو (مثلاً حذف فقط فایل ساعت) دیگر وضعیت را
+/// به عقب برنمی‌گرداند، چون این فایل دیگر وجود جداگانه ندارد.
 class ClockData {
   ClockData({this.hwm = 0, this.lastSync = 0, Set<String>? usedGrace}) : usedGrace = usedGrace ?? <String>{};
   int hwm;
@@ -52,13 +16,78 @@ class ClockData {
 
   Map<String, dynamic> toJson() => {'hwm': hwm, 'lastSync': lastSync, 'usedGrace': usedGrace.toList()};
 
-  static ClockData? fromJson(Object? j) {
-    if (j is! Map) return null;
+  static ClockData fromJson(Object? j) {
+    if (j is! Map) return ClockData();
     return ClockData(
       hwm: j['hwm'] is num ? (j['hwm'] as num).toInt() : 0,
       lastSync: j['lastSync'] is num ? (j['lastSync'] as num).toInt() : 0,
       usedGrace: {for (final e in (j['usedGrace'] as List? ?? const [])) '$e'},
     );
+  }
+
+  /// ادغام با نسخه‌ای دیگر از همین داده (مثلاً از مسیر دوم یا فایل قدیمی هم‌گام‌سازی):
+  /// همیشه بیشینهٔ هر فیلد و اجتماع کدهای مصرف‌شده را نگه می‌دارد، هرگز عقب نمی‌رود.
+  ClockData mergedWith(ClockData other) => ClockData(
+        hwm: hwm > other.hwm ? hwm : other.hwm,
+        lastSync: lastSync > other.lastSync ? lastSync : other.lastSync,
+        usedGrace: {...usedGrace, ...other.usedGrace},
+      );
+}
+
+/// آنچه روی دیسک از لایسنس نگه می‌داریم: یا یک توکن امضاشده، یا یک «مهلت» مصرف‌شده.
+/// از نگارش ۲، اطلاعات ساعت/هم‌گام‌سازی (ClockData) هم همین‌جا، در همان بلاک
+/// رمزشدهٔ DPAPI، ذخیره می‌شود — نه در فایل جداگانه‌ای که بشود فقط همان را حذف
+/// کرد و «بالاترین زمان دیده‌شده» را به عقب برد.
+class StoredLicense {
+  StoredLicense.token(this.token, {ClockData? clock})
+      : kind = 'token',
+        gid = null,
+        start = null,
+        exp = null,
+        dev = null,
+        clock = clock ?? ClockData();
+
+  StoredLicense.grace(
+      {required String this.gid, required int this.start, required int this.exp, required List<String> this.dev, ClockData? clock})
+      : kind = 'grace',
+        token = null,
+        clock = clock ?? ClockData();
+
+  final String kind;
+  final String? token;
+  final String? gid;
+  final int? start;
+  final int? exp;
+  final List<String>? dev;
+
+  /// بالاترین زمان دیده‌شده، آخرین هم‌گام‌سازی و کدهای مهلتِ مصرف‌شده؛ بخشی از همین رکورد.
+  final ClockData clock;
+
+  /// کپی از همین رکورد با ClockData جدید (برای به‌روزرسانی hwm/usedGrace بدون دست‌زدن به توکن/مهلت)
+  StoredLicense withClock(ClockData c) => kind == 'token'
+      ? StoredLicense.token(token!, clock: c)
+      : StoredLicense.grace(gid: gid!, start: start!, exp: exp!, dev: dev!, clock: c);
+
+  Map<String, dynamic> toJson() => {
+        'v': 2,
+        ...clock.toJson(),
+        ...(kind == 'token' ? {'kind': 'token', 'token': token} : {'kind': 'grace', 'gid': gid, 'start': start, 'exp': exp, 'dev': dev}),
+      };
+
+  static StoredLicense? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final c = ClockData.fromJson(j);
+    if (j['kind'] == 'token' && j['token'] is String) return StoredLicense.token(j['token'] as String, clock: c);
+    if (j['kind'] == 'grace' && j['gid'] is String && j['start'] is num && j['exp'] is num && j['dev'] is List) {
+      return StoredLicense.grace(
+        gid: j['gid'] as String,
+        start: (j['start'] as num).toInt(),
+        exp: (j['exp'] as num).toInt(),
+        dev: [for (final e in j['dev'] as List) '$e'],
+        clock: c,
+      );
+    }
+    return null;
   }
 }
 
@@ -104,13 +133,38 @@ class LicenseStore {
 
   File _f(Directory d, String name) => File('${d.path}${Platform.pathSeparator}$name');
 
-  /// اولین نسخهٔ سالم؛ null = ذخیره نشده یا خراب
-  StoredLicense? readLicense() {
+  /// همهٔ نسخه‌های سالم لایسنس در هر دو مسیر (برای ادغام بیشینهٔ ساعت، نه فقط اولین یافته)
+  List<StoredLicense> _allReadable() => [
+        for (final d in dirs)
+          if (StoredLicense.fromJson(_readJson(_f(d, 'license.bin'))) case final v?) v,
+      ];
+
+  /// ClockData باقی‌مانده از نگارش قدیمی‌تر (فایل جداگانهٔ clock.bin)؛ فقط برای مهاجرتِ
+  /// یک‌بارهٔ نصب‌های قبلی خوانده می‌شود، هرگز منبع اصلی نیست و در نگارش جدید نوشته نمی‌شود.
+  ClockData _legacyClock() {
+    var out = ClockData();
     for (final d in dirs) {
-      final v = StoredLicense.fromJson(_readJson(_f(d, 'license.bin')));
-      if (v != null) return v;
+      final j = _readJson(_f(d, 'clock.bin'));
+      if (j != null) out = out.mergedWith(ClockData.fromJson(j));
     }
-    return null;
+    return out;
+  }
+
+  /// نسخهٔ سالم با بیشینهٔ ساعت/کدهای مصرف‌شده از بین هر دو مسیر، به‌علاوهٔ مهاجرتِ
+  /// یک‌بارهٔ clock.bin قدیمی در صورت وجود (تا کاربران نسخهٔ قبلی چیزی از دست ندهند).
+  /// null = هیچ‌جا ذخیره نشده یا خراب است.
+  StoredLicense? readLicense() {
+    final all = _allReadable();
+    if (all.isEmpty) return null;
+    var best = all.first;
+    for (final v in all.skip(1)) {
+      if (v.clock.hwm > best.clock.hwm) best = v;
+    }
+    final legacy = _legacyClock();
+    if (legacy.hwm > 0 || legacy.usedGrace.isNotEmpty) {
+      best = best.withClock(best.clock.mergedWith(legacy));
+    }
+    return best;
   }
 
   /// آیا فایلی وجود دارد ولی خوانده نمی‌شود (دستکاری/کپی از دستگاه دیگر)؟
@@ -123,26 +177,6 @@ class LicenseStore {
     var any = false;
     for (final d in dirs) {
       any = _writeJson(d, 'license.bin', l.toJson()) || any;
-    }
-    return any;
-  }
-
-  ClockData readClock() {
-    final out = ClockData();
-    for (final d in dirs) {
-      final c = ClockData.fromJson(_readJson(_f(d, 'clock.bin')));
-      if (c == null) continue;
-      if (c.hwm > out.hwm) out.hwm = c.hwm;
-      if (c.lastSync > out.lastSync) out.lastSync = c.lastSync;
-      out.usedGrace.addAll(c.usedGrace);
-    }
-    return out;
-  }
-
-  bool writeClock(ClockData c) {
-    var any = false;
-    for (final d in dirs) {
-      any = _writeJson(d, 'clock.bin', c.toJson()) || any;
     }
     return any;
   }
