@@ -1,0 +1,30 @@
+name: PoC - app.so protection (standalone, not part of main app)
+
+on:
+  push:
+    branches: [poc/so-protect-test]
+  workflow_dispatch:
+
+jobs:
+  poc:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: tools/so_protect_poc
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup MSVC (cl.exe)
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Compile dummy.dll (plaintext test module)
+        run: cl /LD /nologo dummy.cpp /Fe:dummy.dll
+
+      - name: Compile poc.exe
+        run: cl /nologo /EHsc poc.cpp /Fe:poc.exe
+
+      - name: Run PoC - mode share_delete
+        run: .\poc.exe share_delete dummy.dll
+
+      - name: Run PoC - mode delete_on_close
+        run: .\poc.exe delete_on_close dummy.dll
