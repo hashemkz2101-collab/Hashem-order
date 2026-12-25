@@ -2,7 +2,7 @@ name: Build Windows
 
 on:
   push:
-    branches: [main, fix/license-hwm-hardening] # شاخهٔ دوم موقت است، فقط برای آزمون این مرحله؛ پیش از ادغام حذف می‌شود
+    branches: [main]
   workflow_dispatch:
 
 jobs:
