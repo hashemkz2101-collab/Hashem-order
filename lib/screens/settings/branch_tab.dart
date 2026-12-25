@@ -1,3 +1,4 @@
+import '../../core/ui_colors.dart';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -20,6 +21,7 @@ class BranchTab extends StatefulWidget {
 class _BranchTabState extends State<BranchTab> {
   late final Map<String, TextEditingController> f;
   String _logo = '';
+  bool _dark = false;
   late List<ShelfUnit> _units;
 
   @override
@@ -27,6 +29,7 @@ class _BranchTabState extends State<BranchTab> {
     super.initState();
     final s = widget.state.settings;
     _logo = s.logoPath;
+    _dark = s.darkTheme;
     _units = s.shelfUnits.map((e) => e.copy()).toList();
     TextEditingController t(String v) => TextEditingController(text: v);
     TextEditingController m(int v) => TextEditingController(text: v == 0 ? '' : money(v, withUnit: false));
@@ -77,6 +80,7 @@ class _BranchTabState extends State<BranchTab> {
       address: f['address']!.text.trim(),
       invoiceFooter: f['footer']!.text.trim(),
       logoPath: _logo,
+      darkTheme: _dark,
       scarfPrice: parseInt(f['scarf']!.text) ?? 0,
       jantakPrice: parseInt(f['jantak']!.text) ?? 0,
       cuttingPrice: parseInt(f['cutting']!.text) ?? 0,
@@ -94,7 +98,7 @@ class _BranchTabState extends State<BranchTab> {
       key: ObjectKey(u),
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(border: Border.all(color: Ui.line2), borderRadius: BorderRadius.circular(8)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
           SizedBox(
@@ -143,7 +147,7 @@ class _BranchTabState extends State<BranchTab> {
             ),
         ]),
         const SizedBox(height: 6),
-        Text('نمونه کد خانه‌ها: $sample', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+        Text('نمونه کد خانه‌ها: $sample', style:  TextStyle(color: Ui.muted, fontSize: 12)),
       ]),
     );
   }
@@ -182,11 +186,11 @@ class _BranchTabState extends State<BranchTab> {
                   Container(
                     width: 96,
                     height: 64,
-                    decoration: BoxDecoration(border: Border.all(color: Colors.black26)),
+                    decoration: BoxDecoration(border: Border.all(color: Ui.line)),
                     alignment: Alignment.center,
                     child: _logo.isNotEmpty && File(_logo).existsSync()
                         ? Image.file(File(_logo), fit: BoxFit.contain)
-                        : const Text('بدون لوگو', style: TextStyle(color: Colors.black54)),
+                        :  Text('بدون لوگو', style: TextStyle(color: Ui.muted)),
                   ),
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
@@ -219,11 +223,21 @@ class _BranchTabState extends State<BranchTab> {
               ]),
             ),
             SectionCard(
+              title: 'ظاهر برنامه',
+              child: SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('تم تاریک (سرمه‌ای و طلایی)'),
+                subtitle: const Text('بعد از «ذخیره» اعمال می‌شود و برنامه به صفحهٔ خانه برمی‌گردد.'),
+                value: _dark,
+                onChanged: (v) => setState(() => _dark = v),
+              ),
+            ),
+            SectionCard(
               title: 'قفسه‌ها',
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const Text(
+                 Text(
                     'هر نوع قفسه ردیف و ستون خودش را دارد. یکی از ردیف یا ستون می‌تواند حرف انگلیسی (A، B، …) باشد و دیگری عدد.',
-                    style: TextStyle(color: Colors.black54)),
+                    style: TextStyle(color: Ui.muted)),
                 const SizedBox(height: 8),
                 for (var i = 0; i < _units.length; i++) _unitEditor(i),
                 Align(

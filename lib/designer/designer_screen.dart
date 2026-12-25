@@ -1,3 +1,4 @@
+import '../core/ui_colors.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 // صفحهٔ طراحی لباس — ۱۲ مرحله
@@ -343,7 +344,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 3),
           padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
-          decoration: BoxDecoration(border: Border.all(color: Colors.black26), borderRadius: BorderRadius.circular(10)),
+          decoration: BoxDecoration(border: Border.all(color: Ui.line), borderRadius: BorderRadius.circular(10)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
@@ -465,7 +466,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
             'آستین ${faDigits(fmtNum(range.sleeveWidthCm))}×${faDigits(fmtNum(range.sleeveLengthCm))}، '
             'شلوار ${faDigits(fmtNum(range.pantsWidthCm))}×${faDigits(fmtNum(range.pantsLengthCm))}، '
             'تک ${faDigits(fmtNum(range.takWidthCm))}×${faDigits(fmtNum(range.takLengthCm))}',
-            style: const TextStyle(color: Colors.black54, fontSize: 12),
+            style:  TextStyle(color: Ui.muted, fontSize: 12),
           ),
         ),
       const Divider(height: 28),
@@ -655,7 +656,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
               padding: const EdgeInsets.only(top: 8),
               child: Text('دسته: ${p.category.label} — ${faDigits(p.sleeveSlots.length)} ابزار آستین، '
                   '${faDigits(p.variableRefs.length)} متغیر',
-                  style: const TextStyle(color: Colors.black54)),
+                  style:  TextStyle(color: Ui.muted)),
             ),
         ],
       ),
@@ -664,7 +665,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
           Text(p.fixedDefs.isEmpty
               ? 'این مدل ابزار ثابت ندارد. تعداد را در «تعریف ابزارهای مدل» تغییر دهید.'
               : 'این ابزارها در همهٔ سفارش‌های این مدل ثابت‌اند و در آستین طبق ترتیب تعریف مدل (با تکرار) قرار می‌گیرند.',
-              style: const TextStyle(color: Colors.black54)),
+              style:  TextStyle(color: Ui.muted)),
           const SizedBox(height: 8),
           wrapFields([
             for (var i = 0; i < p.fixedDefs.length; i++)
@@ -710,7 +711,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
           children: [
             Text('بنوک: ${faDigits(p.bonookCount)} — رودک: ${p.hasRodok ? 'دارد' : 'ندارد'} — یک ورودی برای کپ. '
                 'تعداد ورودی‌ها از «تعریف ابزارهای مدل» می‌آید و ترتیب آن‌ها همان ترتیب آستین است.',
-                style: const TextStyle(color: Colors.black54)),
+                style:  TextStyle(color: Ui.muted)),
             const SizedBox(height: 8),
             for (var k = 0; k < p.variableRefs.length; k++) _variableField(p, k),
           ],
@@ -807,7 +808,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
         ],
       ),
       if (isTak)
-        const Text('جان‌تک و ول تک همیشه از تنظیمات آستین گرفته می‌شود.', style: TextStyle(color: Colors.black54))
+         Text('جان‌تک و ول تک همیشه از تنظیمات آستین گرفته می‌شود.', style: TextStyle(color: Ui.muted))
       else ...[
         StageSection(
           title: 'جان‌تک',
@@ -819,11 +820,11 @@ class _DesignerScreenState extends State<DesignerScreen> {
           ],
           children: [
             if (!d.tappe.janTak)
-              const Text('برای فعال شدن، در مرحلهٔ تپه تیک جان‌تک را بزنید.', style: TextStyle(color: Colors.black54))
+               Text('برای فعال شدن، در مرحلهٔ تپه تیک جان‌تک را بزنید.', style: TextStyle(color: Ui.muted))
             else if (s.janTak.enabled)
               JanTakEditor(config: s.janTak, onChanged: upd),
-            if (s.janTak.enabled) const Text('روی بوم می‌توانید گروه جان‌تک را با کشیدن افقی جابه‌جا کنید.',
-                style: TextStyle(color: Colors.black54, fontSize: 12)),
+            if (s.janTak.enabled)  Text('روی بوم می‌توانید گروه جان‌تک را با کشیدن افقی جابه‌جا کنید.',
+                style: TextStyle(color: Ui.muted, fontSize: 12)),
           ],
         ),
         StageSection(
@@ -833,7 +834,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
           ],
           children: [
             if (!d.tappe.vol)
-              const Text('برای فعال شدن، در مرحلهٔ تپه تیک ول را بزنید.', style: TextStyle(color: Colors.black54))
+               Text('برای فعال شدن، در مرحلهٔ تپه تیک ول را بزنید.', style: TextStyle(color: Ui.muted))
             else if (s.vol.enabled)
               VolEditor(config: s.vol, onChanged: upd),
           ],
@@ -856,7 +857,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
       actions: [Switch(value: j.kodokEnabled, onChanged: (v) => _changed(() => j.kodokEnabled = v))],
       children: [
         if (!j.kodokEnabled)
-          const Text('برای ساخت کودوک گوشه‌های زیح، کودوک را روشن کنید.', style: TextStyle(color: Colors.black54))
+           Text('برای ساخت کودوک گوشه‌های زیح، کودوک را روشن کنید.', style: TextStyle(color: Ui.muted))
         else ...[
           wrapFields([
             FilterChip(
@@ -928,8 +929,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
             ]);
           }),
           const SizedBox(height: 6),
-          const Text('کودوک دقیقاً روی گوشهٔ هندسی انتخاب‌شدهٔ ابزار مرجع می‌نشیند و با تغییر اندازه یا ضخامت ابزارها خودکار جابه‌جا می‌شود؛ ابزارهای بعدی دو ضلع آزاد آن را دنبال می‌کنند و به ابزار قرینه برمی‌گردند. ابزارهای باقی‌مانده لایه‌های داخل کودوک‌اند.\nلایه‌های دور کودوک از ابزارهای کنار زیح ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک است.',
-              style: TextStyle(color: Colors.black54, fontSize: 12)),
+           Text('کودوک دقیقاً روی گوشهٔ هندسی انتخاب‌شدهٔ ابزار مرجع می‌نشیند و با تغییر اندازه یا ضخامت ابزارها خودکار جابه‌جا می‌شود؛ ابزارهای بعدی دو ضلع آزاد آن را دنبال می‌کنند و به ابزار قرینه برمی‌گردند. ابزارهای باقی‌مانده لایه‌های داخل کودوک‌اند.\nلایه‌های دور کودوک از ابزارهای کنار زیح ساخته می‌شوند (تا جایی که فضا باشد) و وسط آن تپهٔ کودوک است.',
+              style: TextStyle(color: Ui.muted, fontSize: 12)),
         ],
       ],
     );
@@ -1051,8 +1052,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
               sliderMin: -50, sliderMax: 200,
               onChanged: (v) => _changed(() => rk.capGapMm = v)),
         ]),
-        const Text('جابه‌جایی عمودی رکب جلو و پشت با هم قفل است. روی بوم نوار رکب را با کشیدن عمودی بالا و پایین ببرید.',
-            style: TextStyle(color: Colors.black54, fontSize: 12)),
+         Text('جابه‌جایی عمودی رکب جلو و پشت با هم قفل است. روی بوم نوار رکب را با کشیدن عمودی بالا و پایین ببرید.',
+            style: TextStyle(color: Ui.muted, fontSize: 12)),
       ]),
     ];
   }
@@ -1102,7 +1103,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
               p.auto
                   ? 'ترتیب ابزارها از تعریف مدل می‌آید و فاصله‌ها از فاصلهٔ ابزارهای آستین پیروی می‌کند. با ویرایش دستی، این هماهنگی خاموش می‌شود.'
                   : 'ویرایش دستی فعال است؛ با «دریافت از مدل و آستین» دوباره از مدل ساخته می‌شود.',
-              style: const TextStyle(color: Colors.black54, fontSize: 12)),
+              style:  TextStyle(color: Ui.muted, fontSize: 12)),
           const SizedBox(height: 6),
           // سه مدل جیب: با زدن هر کدام، ابزارها و ترتیبی که در تعریف مدل برایش مشخص شده وارد می‌شود
           Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -1120,18 +1121,18 @@ class _DesignerScreenState extends State<DesignerScreen> {
               ),
           ]),
           if (_preset != null && PendolEnding.values.any((e) => !_preset!.styleOf(e).enabled))
-            const Padding(
+             Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text('مدل‌های جیبی که در تعریف مدل خاموش‌اند قابل انتخاب نیستند.',
-                  style: TextStyle(color: Colors.black54, fontSize: 12)),
+                  style: TextStyle(color: Ui.muted, fontSize: 12)),
             ),
           const SizedBox(height: 6),
           RowsEditor(rows: p.rows, onChanged: () => _changed(() => p.auto = false), advanced: true, allowCap: false, showSource: true,
               selectedId: _selected, onSelect: (id) => setState(() => _selected = id)),
         ]),
         StageSection(title: 'مثلث پندول (قطعهٔ جدا روی مربع)', children: [
-          const Text('مثلث همان ترتیب ابزارهای مربع را دارد و روی لبهٔ بالای مربع می‌نشیند.',
-              style: TextStyle(color: Colors.black54, fontSize: 12)),
+           Text('مثلث همان ترتیب ابزارهای مربع را دارد و روی لبهٔ بالای مربع می‌نشیند.',
+              style: TextStyle(color: Ui.muted, fontSize: 12)),
           TextValueField(key: const ValueKey('ptri'), label: 'کد الگوی مثلث (پوشهٔ تپه‌ها)', value: p.triangleCode, width: 160,
               onChanged: (v) => _changed(() => p.triangleCode = v)),
         ]),
@@ -1173,9 +1174,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
             NumField(label: 'فاصله کودوک‌ها', value: p.kodokGapMm, allowNegative: true,
                 onChanged: (v) => _changed(() => p.kodokGapMm = v)),
           ]),
-          const Text(
+           Text(
               'ابزارِ «کودوک بعد از آن» بین کودوک‌ها به‌صورت خط افقی از ابتدا تا انتهای کودوک می‌آید؛ مثلاً با ۳ کودوک، ۲ خط.',
-              style: TextStyle(color: Colors.black54, fontSize: 12)),
+              style: TextStyle(color: Ui.muted, fontSize: 12)),
           const SizedBox(height: 8),
           TextValueField(key: const ValueKey('pnote'), label: 'توضیحات پندول', value: p.note, ltr: false,
               onChanged: (v) => _changed(() => p.note = v)),
@@ -1246,7 +1247,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
 
   List<Widget> _scarfEditor() => [
         if (!widget.garment.scarf)
-          const Text('در فاکتور برای این لباس روسری انتخاب نشده است.', style: TextStyle(color: Colors.black54)),
+           Text('در فاکتور برای این لباس روسری انتخاب نشده است.', style: TextStyle(color: Ui.muted)),
         const SizedBox(height: 8),
         NumField(
           key: const ValueKey('scarf-count'),
@@ -1280,8 +1281,8 @@ class _DesignerScreenState extends State<DesignerScreen> {
           for (final w in warnings) Text('• $w', style: const TextStyle(color: Colors.red)),
         ]),
       StageSection(title: 'خروجی چاپ', children: [
-        const Text('همهٔ بخش‌های طراحی‌شده با ۵ سانتی‌متر فاصله، در عرض کاغذ رول کنار هم چیده و در یک فایل ذخیره می‌شوند.',
-            style: TextStyle(color: Colors.black54)),
+         Text('همهٔ بخش‌های طراحی‌شده با ۵ سانتی‌متر فاصله، در عرض کاغذ رول کنار هم چیده و در یک فایل ذخیره می‌شوند.',
+            style: TextStyle(color: Ui.muted)),
         const SizedBox(height: 8),
         NumField(label: 'عرض کاغذ رول', suffix: 'cm', value: d.paperWidthCm, width: 150,
             onChanged: (v) => _changed(() => d.paperWidthCm = v)),
@@ -1890,7 +1891,7 @@ class _CanvasViewState extends State<_CanvasView> {
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 6, left: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.black12)),
+      decoration: BoxDecoration(color: Ui.dark ? Ui.panel : Colors.white, borderRadius: BorderRadius.circular(8), border: Border.all(color: Ui.dark ? Ui.gold : Colors.black12)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: rows),
     );
   }
@@ -1926,8 +1927,8 @@ class _CanvasViewState extends State<_CanvasView> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 22, color: active ? Colors.black : Colors.black87),
-              Text(label, style: TextStyle(fontSize: 10, color: active ? Colors.black : Colors.black87), textAlign: TextAlign.center),
+              Icon(icon, size: 22, color: active ? Colors.black : (Ui.dark ? Colors.white : Colors.black87)),
+              Text(label, style: TextStyle(fontSize: 10, color: active ? Colors.black : (Ui.dark ? Colors.white : Colors.black87)), textAlign: TextAlign.center),
             ]),
           ),
         ),
@@ -1945,7 +1946,7 @@ class _CanvasViewState extends State<_CanvasView> {
     final toolbar = Container(
       width: 60,
       margin: const EdgeInsets.only(right: 6),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Colors.black12)),
+      decoration: BoxDecoration(color: Ui.dark ? Ui.panel : Colors.white, borderRadius: BorderRadius.circular(10), border: Border.all(color: Ui.dark ? Ui.gold : Colors.black12)),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: 4),
@@ -2137,7 +2138,7 @@ class _CanvasViewState extends State<_CanvasView> {
     });
     return Row(textDirection: TextDirection.ltr, children: [
       toolbar,
-      Expanded(child: Directionality(textDirection: TextDirection.rtl, child: Column(children: [_strip(), Expanded(child: view)]))),
+      Expanded(child: Directionality(textDirection: TextDirection.rtl, child: Column(children: [_strip(), Expanded(child: Container(color: Ui.dark ? Ui.canvasOuter : null, child: view))]))),
     ]);
   }
 }

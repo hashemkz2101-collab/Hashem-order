@@ -1,3 +1,4 @@
+import '../core/ui_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../core/app_state.dart';
@@ -109,7 +110,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('خانهٔ خالی پیشنهادی انتخاب شد؛ در صورت نیاز خانهٔ دیگری را برگزینید.',
-                  style: const TextStyle(color: Colors.black54)),
+                  style:  TextStyle(color: Ui.muted)),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: shelf,
@@ -262,11 +263,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return SectionCard(
       title: 'فاکتور ${faDigits(inv.invoiceNo)} — ${inv.customer.name}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Padding(
+         Padding(
           padding: EdgeInsets.only(bottom: 6),
           child: Text(
             'لباس «در حال کار» را که آماده شد تیک بزنید تا در قفسه قرار بگیرد. لباس‌های داخل قفسه برای تحویل انتخاب می‌شوند.',
-            style: TextStyle(color: Colors.black54, fontSize: 12),
+            style: TextStyle(color: Ui.muted, fontSize: 12),
           ),
         ),
         for (final g in inv.garments) _garmentRow(g, canDeliver),
@@ -320,7 +321,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   Widget _unitGrid(ShelfUnit u) {
     Widget hdr(String t) => Expanded(
-        child: Center(child: Text(faDigits(t), style: const TextStyle(fontSize: 11, color: Colors.black54))));
+        child: Center(child: Text(faDigits(t), style:  TextStyle(fontSize: 11, color: Ui.muted))));
     return Column(children: [
       Row(children: [
         const SizedBox(width: 22),
@@ -330,7 +331,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Row(children: [
-            SizedBox(width: 22, child: Center(child: Text(faDigits(u.rowLabel(r)), style: const TextStyle(fontSize: 11, color: Colors.black54)))),
+            SizedBox(width: 22, child: Center(child: Text(faDigits(u.rowLabel(r)), style:  TextStyle(fontSize: 11, color: Ui.muted)))),
             for (var c = 0; c < u.cols; c++) Expanded(child: _cell(u.code(r, c))),
           ]),
         ),
@@ -354,8 +355,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: full ? Colors.green.shade100 : Colors.white,
-            border: Border.all(color: full ? Colors.green.shade400 : Colors.grey.shade300),
+            color: full ? Colors.green.shade100 : (Ui.dark ? Ui.blue : Colors.white),
+            border: Border.all(color: full ? Colors.green.shade400 : (Ui.dark ? Ui.gold : Colors.grey.shade300)),
             borderRadius: BorderRadius.circular(6),
           ),
           child: FittedBox(

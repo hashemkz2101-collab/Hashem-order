@@ -1,3 +1,4 @@
+import '../core/ui_colors.dart';
 import 'invoice_print.dart';
 import 'package:flutter/material.dart';
 
@@ -356,7 +357,7 @@ class _OrderScreenState extends State<OrderScreen> {
     ];
     final editable = g.status == GarmentStatus.registered || g.status == GarmentStatus.ready;
     return Card(
-      color: Colors.white,
+      color: Ui.dark ? null : Colors.white,
       child: ListTile(
         leading: CircleAvatar(child: Text(faDigits(g.code.isEmpty ? '-' : g.code.split('-').last))),
         title: Row(children: [

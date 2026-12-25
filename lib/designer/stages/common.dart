@@ -1,4 +1,5 @@
 // ویجت‌های مشترک ویرایشگرهای مراحل طراحی
+import '../../core/ui_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -368,7 +369,7 @@ class RowsEditor extends StatelessWidget {
         ],
       ),
       if (rows.isEmpty)
-        const Padding(padding: EdgeInsets.all(8), child: Text('ابزاری اضافه نشده است.', style: TextStyle(color: Colors.black54))),
+         Padding(padding: EdgeInsets.all(8), child: Text('ابزاری اضافه نشده است.', style: TextStyle(color: Ui.muted))),
       Align(
         alignment: AlignmentDirectional.centerStart,
         child: TextButton.icon(
@@ -397,7 +398,7 @@ class RowsEditor extends StatelessWidget {
         decoration: BoxDecoration(
           color: selected ? Colors.orange.shade50 : (r.fixed ? Colors.grey.shade100 : null),
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: selected ? Colors.orange : Colors.black12),
+          border: Border.all(color: selected ? Colors.orange : Ui.line2),
         ),
         child: Row(children: [
           ReorderableDragStartListener(
@@ -623,7 +624,7 @@ class VolEditor extends StatelessWidget {
         Container(
           margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(border: Border.all(color: Colors.black12), borderRadius: BorderRadius.circular(6)),
+          decoration: BoxDecoration(border: Border.all(color: Ui.line2), borderRadius: BorderRadius.circular(6)),
           child: Row(children: [
             Expanded(
               child: wrapFields([

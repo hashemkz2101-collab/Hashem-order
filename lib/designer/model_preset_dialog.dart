@@ -1,4 +1,5 @@
 // تعریف طراحی مدل: ابزارهای ثابت و متغیر آستین و تعداد ابزار بخش‌ها
+import '../core/ui_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../core/format.dart';
@@ -106,8 +107,8 @@ class _PresetDialogState extends State<_PresetDialog> {
             ]),
           ]),
           StageSection(title: 'ابزارهای ثابت مدل (${faDigits(p.fixedDefs.length)} ابزار)', children: [
-            const Text('نام و کد هر ابزار ثابت را مشخص کنید. هر ابزار ثابت را می‌توان در ترتیب آستین چند بار استفاده کرد.',
-                style: TextStyle(color: Colors.black54)),
+             Text('نام و کد هر ابزار ثابت را مشخص کنید. هر ابزار ثابت را می‌توان در ترتیب آستین چند بار استفاده کرد.',
+                style: TextStyle(color: Ui.muted)),
             const SizedBox(height: 8),
             for (var i = 0; i < p.fixedDefs.length; i++) _fixedRow(i),
           ]),
@@ -141,7 +142,7 @@ class _PresetDialogState extends State<_PresetDialog> {
               Text('ورودی‌های مرحلهٔ مدل: ${faDigits(p.variableRefs.length)} ورودی متغیر '
                   '(${faDigits(p.bonookCount)} بنوک${p.hasRodok ? '، رودک' : ''}، کپ) و ${faDigits(p.fixedDefs.length)} ابزار ثابت. '
                   'هر جایگاه یکی از این‌ها را انتخاب می‌کند؛ ابزار ثابت می‌تواند چند جا تکرار شود.',
-                  style: const TextStyle(color: Colors.black54)),
+                  style:  TextStyle(color: Ui.muted)),
               const SizedBox(height: 8),
               ReorderableListView(
                 shrinkWrap: true,
@@ -182,10 +183,10 @@ class _PresetDialogState extends State<_PresetDialog> {
               ),
             ],
             children: [
-              const Text(
+               Text(
                   'هر مدل سه مدل جیب دارد (کودوک، گل، کودوک دمنی). برای هر کدام روشن یا خاموش بودن و ترتیب ابزارهایش را همین‌جا '
                   'مشخص کنید؛ در مرحلهٔ پندول با زدن دکمهٔ هر مدل جیب، همین ابزارها و ترتیب وارد می‌شود.',
-                  style: TextStyle(color: Colors.black54)),
+                  style: TextStyle(color: Ui.muted)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
                 for (final e in PendolEnding.values)
@@ -322,7 +323,7 @@ class _PresetDialogState extends State<_PresetDialog> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: s.fixed ? Colors.grey.shade100 : (active ? null : Colors.red.shade50),
-        border: Border.all(color: Colors.black12),
+        border: Border.all(color: Ui.line2),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(children: [

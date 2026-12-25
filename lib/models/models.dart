@@ -15,6 +15,7 @@ class BranchSettings {
   String address;
   String invoiceFooter;
   String logoPath; // لوگوی فروشگاه برای چاپ فاکتور
+  bool darkTheme; // تم تاریک برنامه
   int scarfPrice; // روسری
   int jantakPrice; // جان‌تک
   int cuttingPrice; // برش
@@ -32,6 +33,7 @@ class BranchSettings {
     this.address = '',
     this.invoiceFooter = '',
     this.logoPath = '',
+    this.darkTheme = false,
     this.scarfPrice = 0,
     this.jantakPrice = 0,
     this.cuttingPrice = 0,
@@ -53,6 +55,7 @@ class BranchSettings {
         'address': address,
         'invoiceFooter': invoiceFooter,
         'logoPath': logoPath,
+        'darkTheme': darkTheme,
         'scarfPrice': scarfPrice,
         'jantakPrice': jantakPrice,
         'cuttingPrice': cuttingPrice,
@@ -69,6 +72,7 @@ class BranchSettings {
         address: _s(j['address']),
         invoiceFooter: _s(j['invoiceFooter']),
         logoPath: _s(j['logoPath']),
+        darkTheme: _b(j['darkTheme']),
         scarfPrice: _i(j['scarfPrice']),
         jantakPrice: _i(j['jantakPrice']),
         cuttingPrice: _i(j['cuttingPrice']),
