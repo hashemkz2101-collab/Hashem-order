@@ -401,7 +401,8 @@ class RowsEditor extends StatelessWidget {
               : (selected ? Colors.orange.shade50 : (r.fixed ? Colors.grey.shade100 : null)),
           borderRadius: BorderRadius.circular(6),
           border: Ui.dark
-              ? Border.all(color: selected ? Ui.goldLight : (r.fixed ? Ui.gold : Ui.line2), width: r.fixed || selected ? 2.5 : 1)
+              // همهٔ ابزارها (ثابت و متغیر) کادر طلایی یکسان؛ فقط ردیف‌های پوشهٔ کپ و گل دو برابر ضخیم‌تر
+              ? Border.all(color: selected ? Ui.goldLight : Ui.gold, width: (r.isCap ? 2.5 : 1.25) + (selected ? 0.5 : 0))
               : Border.all(color: selected ? Colors.orange : Ui.line2),
         ),
         child: Row(children: [

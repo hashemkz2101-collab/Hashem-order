@@ -323,7 +323,7 @@ class _PresetDialogState extends State<_PresetDialog> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: Ui.dark ? Ui.blue : (s.fixed ? Colors.grey.shade100 : (active ? null : Colors.red.shade50)),
-        border: Border.all(color: Ui.dark && s.fixed ? Ui.gold : Ui.line2, width: Ui.dark && s.fixed ? 2.5 : 1),
+        border: Border.all(color: Ui.dark ? Ui.gold : Ui.line2, width: Ui.dark ? (s.isCap ? 2.5 : 1.25) : 1),
         borderRadius: BorderRadius.circular(6),
       ),
       child: Row(children: [
