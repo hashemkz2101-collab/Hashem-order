@@ -396,9 +396,13 @@ class RowsEditor extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 4),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
-          color: selected ? Colors.orange.shade50 : (r.fixed ? Colors.grey.shade100 : null),
+          color: Ui.dark
+              ? Ui.blue
+              : (selected ? Colors.orange.shade50 : (r.fixed ? Colors.grey.shade100 : null)),
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: selected ? Colors.orange : Ui.line2),
+          border: Ui.dark
+              ? Border.all(color: selected ? Ui.goldLight : (r.fixed ? Ui.gold : Ui.line2), width: r.fixed || selected ? 2.5 : 1)
+              : Border.all(color: selected ? Colors.orange : Ui.line2),
         ),
         child: Row(children: [
           ReorderableDragStartListener(

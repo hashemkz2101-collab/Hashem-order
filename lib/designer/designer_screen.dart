@@ -251,7 +251,12 @@ class _DesignerScreenState extends State<DesignerScreen> {
         ListTile(
           dense: true,
           selected: s == d.stage,
-          selectedTileColor: Theme.of(context).colorScheme.primaryContainer,
+          // تم تاریک: عنوان همیشه سفید می‌ماند و مرحلهٔ انتخاب‌شده فقط کادر طلایی می‌گیرد
+          selectedColor: Ui.dark ? Colors.white : null,
+          selectedTileColor: Ui.dark ? Colors.transparent : Theme.of(context).colorScheme.primaryContainer,
+          shape: Ui.dark && s == d.stage
+              ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: const BorderSide(color: Ui.gold, width: 2))
+              : null,
           leading: CircleAvatar(radius: 12, child: Text(faDigits(s.index + 1), style: const TextStyle(fontSize: 11))),
           title: Text(s.label),
           subtitle: DesignerLogic.stageDesigned(d, s) ? null : const Text('فقط توضیحات', style: TextStyle(fontSize: 11)),

@@ -53,6 +53,14 @@ class _ShellScreenState extends State<ShellScreen> {
         foregroundColor: Colors.white,
         title: Text('${Brand.appTitle} — ${state.settings.branchName}'),
         actions: [
+          IconButton(
+            tooltip: state.settings.darkTheme ? 'تم روشن' : 'تم تاریک',
+            icon: Icon(state.settings.darkTheme ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+            onPressed: () {
+              final s = BranchSettings.fromJson(state.settings.toJson())..darkTheme = !state.settings.darkTheme;
+              state.saveSettings(s);
+            },
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Center(child: Text(state.userName)),
