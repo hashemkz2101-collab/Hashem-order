@@ -349,15 +349,20 @@ class AssetLibrary {
   }
 
   /// آماده‌سازی نسخهٔ کامل تصاویر برای خروجی چاپ (اندازهٔ واقعی)
-  Future<void> beginPrint(Iterable<(AssetKind, String)> refs) async {
-    await preload(refs);
-    for (final r in refs) {
+  Future<void> beginPrint(Iterable<(AssetKind, String)> refs, {void Function(double fraction)? onProgress}) async {
+    final list = refs.toList();
+    await preload(list);
+    onProgress?.call(0.1);
+    for (var i = 0; i < list.length; i++) {
+      final r = list[i];
       if (r.$2.trim().isEmpty) continue;
       final path = pathFor(r.$1, r.$2);
       if (path == null || _full.containsKey(path)) continue;
       final img = await _decode(path);
       if (img != null) _full[path] = img.$1;
+      onProgress?.call(0.1 + 0.9 * (i + 1) / list.length);
     }
+    onProgress?.call(1);
     printMode = true;
   }
 

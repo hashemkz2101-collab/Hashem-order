@@ -230,12 +230,18 @@ class _DesignerScreenState extends State<DesignerScreen> {
           const VerticalDivider(width: 1),
           SizedBox(
             width: 520,
-            child: ListView(padding: const EdgeInsets.all(12), children: [
-              Text(d.stage.label, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              ..._editor(),
-              const SizedBox(height: 12),
-              _navButtons(),
+            // دکمه‌های مرحلهٔ قبل/بعد پایین صفحه سنجاق‌اند و همیشه دیده می‌شوند
+            child: Column(children: [
+              Expanded(
+                child: ListView(padding: const EdgeInsets.all(12), children: [
+                  Text(d.stage.label, style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  ..._editor(),
+                  const SizedBox(height: 12),
+                ]),
+              ),
+              const Divider(height: 1),
+              Padding(padding: const EdgeInsets.all(10), child: _navButtons()),
             ]),
           ),
           const VerticalDivider(width: 1),
@@ -266,22 +272,6 @@ class _DesignerScreenState extends State<DesignerScreen> {
   }
 
   Widget _navButtons() {
-    if (d.stage == DesignStage.sizes) {
-      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFC107), foregroundColor: Colors.black, padding: const EdgeInsets.all(14)),
-          onPressed: () => _goto(DesignStage.values[1]),
-          icon: const Icon(Icons.check),
-          label: const Text('تأیید بخش و ادامه کار'),
-        ),
-        TextButton.icon(
-          style: TextButton.styleFrom(foregroundColor: Colors.redAccent),
-          onPressed: () => _goto(DesignStage.values[1]),
-          icon: const Icon(Icons.close, size: 18),
-          label: const Text('عدم تأیید و ادامه کار'),
-        ),
-      ]);
-    }
     final i = d.stage.index;
     return Row(children: [
       if (i > 0)
@@ -1440,17 +1430,65 @@ class _DesignerScreenState extends State<DesignerScreen> {
       showMessage(context, 'عرض کاغذ رول را در مرحلهٔ بازبینی وارد کنید.', error: true);
       return;
     }
-    await _ensurePngs();
-    final path = await guard(
-      context,
-      () => PrintExport.exportCombinedRoll(
+    // پنجرهٔ پیشرفت: نوار و درصد تکمیل خروجی
+    final progress = ValueNotifier<(double, String)>((0, 'شروع'));
+    var dialogOpen = true;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: const Text('در حال ساخت خروجی چاپ'),
+          content: SizedBox(
+            width: 380,
+            child: ValueListenableBuilder<(double, String)>(
+              valueListenable: progress,
+              builder: (_, v, __) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text(v.$2),
+                const SizedBox(height: 12),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(value: v.$1.clamp(0.0, 1.0), minHeight: 14),
+                ),
+                const SizedBox(height: 8),
+                Text('${faDigits((v.$1 * 100).round())}٪', textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 4),
+                Text('لطفاً تا پایان کار صبر کنید.', textAlign: TextAlign.center, style: TextStyle(color: Ui.muted, fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+    void closeDialog() {
+      if (dialogOpen && mounted) {
+        dialogOpen = false;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
+    String? path;
+    try {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      progress.value = (0.01, 'بارگذاری تصاویر PNG');
+      await _ensurePngs();
+      path = await PrintExport.exportCombinedRoll(
         layouts: _allLayouts(),
         garmentCode: widget.garment.code,
         assets: _assets!,
         folder: folder,
         paperWidthCm: d.paperWidthCm,
-      ),
-    );
+        onProgress: (f, stage) => progress.value = (f, stage),
+      );
+    } catch (e) {
+      closeDialog();
+      if (mounted) showMessage(context, '$e'.replaceFirst('Exception: ', ''), error: true);
+      progress.dispose();
+      return;
+    }
+    closeDialog();
+    progress.dispose();
     if (path == null) return;
     _changed(() {
       d.status = DesignStatus.approved;

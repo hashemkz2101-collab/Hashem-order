@@ -10,6 +10,9 @@ import 'design_models.dart';
 import 'layout_engine.dart';
 import 'layout_painter.dart';
 
+/// گزارش پیشرفت خروجی: [fraction] بین ۰ و ۱ و [stage] شرح مرحلهٔ جاری
+typedef ExportProgress = void Function(double fraction, String stage);
+
 class PrintExport {
   /// چیدمان همهٔ بخش‌ها کنار هم در عرض کاغذ رول، با ۵ سانتی‌متر فاصله بین آن‌ها؛
   /// وقتی یک ردیف از عرض کاغذ پر شود، بخش بعدی به ردیف پایین‌تر می‌رود.
@@ -22,7 +25,9 @@ class PrintExport {
     required AssetLibrary assets,
     required String folder,
     required double paperWidthCm,
+    ExportProgress? onProgress,
   }) async {
+    onProgress?.call(0.02, 'آماده‌سازی چیدمان');
     final parts = layouts.values.where((l) => !l.isEmpty && l.widthCm > 0 && l.heightCm > 0).toList();
     if (parts.isEmpty) throw Exception('هیچ بخش طراحی‌شده‌ای برای چاپ وجود ندارد.');
     if (paperWidthCm <= 0) throw Exception('عرض کاغذ رول را وارد کنید.');
@@ -62,9 +67,10 @@ class PrintExport {
         for (final e in l.fillPaths) (e.kind, e.code),
       ]
     };
-    await assets.beginPrint(refs);
+    onProgress?.call(0.05, 'بارگذاری تصاویر با کیفیت کامل');
+    await assets.beginPrint(refs, onProgress: (f) => onProgress?.call(0.05 + 0.25 * f, 'بارگذاری تصاویر با کیفیت کامل'));
     try {
-      return await _render(placed, assets, paperWidthCm, totalH, garmentCode, folder);
+      return await _render(placed, assets, paperWidthCm, totalH, garmentCode, folder, onProgress);
     } finally {
       assets.endPrint();
     }
@@ -77,30 +83,44 @@ class PrintExport {
     double totalH,
     String garmentCode,
     String folder,
+    ExportProgress? onProgress,
   ) async {
     const pxPerCm = 37.7953;
     final size = ui.Size(paperWidthCm * pxPerCm, totalH * pxPerCm);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder);
     canvas.drawRect(ui.Offset.zero & size, ui.Paint()..color = const ui.Color(0xFFFFFFFF));
+    var done = 0;
     for (final (part, offset) in placed) {
+      onProgress?.call(0.30 + 0.35 * done / placed.length, 'رسم بخش ${done + 1} از ${placed.length}');
+      // فرصت می‌دهد نوار پیشرفت روی صفحه به‌روز شود
+      await Future<void>.delayed(const Duration(milliseconds: 16));
       canvas.save();
       canvas.translate(offset.dx * pxPerCm, offset.dy * pxPerCm);
       LayoutPainter(layout: part, assets: assets, scale: pxPerCm, forPrint: true)
           .paint(canvas, ui.Size(part.widthCm * pxPerCm, part.heightCm * pxPerCm));
       canvas.restore();
+      done++;
     }
+    onProgress?.call(0.66, 'ساخت تصویر نهایی');
+    await Future<void>.delayed(const Duration(milliseconds: 16));
     final pic = recorder.endRecording();
     final image = await pic.toImage(size.width.ceil().clamp(1, 60000), size.height.ceil().clamp(1, 60000));
+    onProgress?.call(0.78, 'فشرده‌سازی PNG');
+    await Future<void>.delayed(const Duration(milliseconds: 16));
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     if (data == null) throw Exception('ساخت تصویر خروجی ممکن نشد.');
+    onProgress?.call(0.92, 'ثبت اندازهٔ واقعی (۹۶ DPI)');
+    await Future<void>.delayed(const Duration(milliseconds: 16));
     final png = withDpi(data.buffer.asUint8List(), 96);
     final dir = Directory(folder);
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final safeCode = garmentCode.replaceAll(RegExp(r'[^0-9A-Za-z\-]'), '_');
     final path = p.join(folder, '$safeCode-roll.png');
+    onProgress?.call(0.96, 'ذخیرهٔ فایل');
     await File(path).writeAsBytes(png, flush: true);
+    onProgress?.call(1, 'پایان');
     return path;
   }
 

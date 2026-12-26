@@ -1189,12 +1189,13 @@ class LayoutEngine {
           // رکب از جایی که به جیگ می‌رسد به بعد کاملاً افقی قطع می‌شود، حتی اگر کنار جیگ بیفتد
           rekabHide: Rect.fromLTRB(-1, -1, s.bodyWidthCm + 1, jr.bottom));
     }
-    if (withPendol) pendol(out, d);
+    // ترتیب رسم = ترتیب اضافه شدن لایه‌ها: جیگ اول، پندول روی لایه‌های جیگ
     if (withJig) {
       jig(out, d);
     } else {
       out.cutouts.add(collarPath(s.bodyWidthCm / 2, 0, s.collarWidthCm, s.collarLengthCm + SizeRules.jigTopMarginCm));
     }
+    if (withPendol) pendol(out, d);
     out.finish();
     return out;
   }
