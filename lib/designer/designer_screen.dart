@@ -23,6 +23,7 @@ import 'snap_engine.dart';
 import 'layout_painter.dart';
 import 'model_catalog.dart';
 import 'model_preset_dialog.dart';
+import 'export_preview.dart';
 import 'print_export.dart';
 import 'size_rules.dart';
 import 'stages/common.dart';
@@ -1276,8 +1277,10 @@ class _DesignerScreenState extends State<DesignerScreen> {
           for (final w in warnings) Text('• $w', style: const TextStyle(color: Colors.red)),
         ]),
       StageSection(title: 'خروجی چاپ', children: [
-         Text('همهٔ بخش‌های طراحی‌شده با ۵ سانتی‌متر فاصله، در عرض کاغذ رول کنار هم چیده و در یک فایل ذخیره می‌شوند.',
+        Text('قطعه‌هایی را که می‌خواهید در خروجی باشند تیک بزنید. قطعه‌ها با ۵ سانتی‌متر فاصله، در عرض کاغذ رول کنار هم چیده و در یک فایل ذخیره می‌شوند. قبل از ساخت فایل پیش‌نمایش نشان داده می‌شود.',
             style: TextStyle(color: Ui.muted)),
+        const SizedBox(height: 8),
+        ..._exportPicker(),
         const SizedBox(height: 8),
         NumField(label: 'عرض کاغذ رول', suffix: 'cm', value: d.paperWidthCm, width: 150,
             onChanged: (v) => _changed(() => d.paperWidthCm = v)),
@@ -1294,9 +1297,9 @@ class _DesignerScreenState extends State<DesignerScreen> {
           ),
         const Spacer(),
         FilledButton.icon(
-          onPressed: warnings.isEmpty ? _approve : null,
-          icon: const Icon(Icons.print),
-          label: const Text('تأیید و خروجی چاپ'),
+          onPressed: warnings.isEmpty && _exportSel.isNotEmpty ? _previewAndExport : null,
+          icon: const Icon(Icons.preview),
+          label: const Text('پیش‌نمایش و خروجی چاپ'),
         ),
       ]),
     ];
@@ -1420,7 +1423,129 @@ class _DesignerScreenState extends State<DesignerScreen> {
     return m;
   }
 
-  Future<void> _approve() async {
+  // ---- انتخاب قطعه‌های خروجی
+
+  /// کلید قطعه ← (نام، تعداد در خروجی)
+  static const _exportParts = <String, (String, int)>{
+    'front': ('جلو بدن', 1),
+    'back': ('پشت بدن', 1),
+    'sleeve': ('آستین', 2),
+    'pants': ('شلوار', 2),
+    'tak': ('تک', 2),
+    'pocket': ('جیب', 1),
+  };
+
+  final Set<String> _exportSel = {};
+
+  /// قطعه‌هایی که برای این طرح قابل خروجی‌اند
+  List<String> _exportAvailable() {
+    final computer = d.sizes.computerPrint;
+    final s = d.sizes;
+    return [
+      if (computer) 'front',
+      if (computer) 'back',
+      'sleeve',
+      if (computer) 'pants',
+      if (computer) 'tak',
+      if (computer && d.pendol.enabled && s.pocketWidthCm > 0 && s.pocketLengthCm > 0) 'pocket',
+    ];
+  }
+
+  List<Widget> _exportPicker() {
+    final avail = _exportAvailable();
+    _exportSel.removeWhere((k) => !avail.contains(k));
+    final all = avail.isNotEmpty && avail.every(_exportSel.contains);
+    return [
+      CheckboxListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: all ? true : (_exportSel.isEmpty ? false : null),
+        tristate: true,
+        title: const Text('انتخاب همهٔ موارد', style: TextStyle(fontWeight: FontWeight.bold)),
+        onChanged: (_) => setState(() {
+          if (all) {
+            _exportSel.clear();
+          } else {
+            _exportSel
+              ..clear()
+              ..addAll(avail);
+          }
+        }),
+      ),
+      for (final k in avail)
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _exportSel.contains(k),
+          title: Text('${_exportParts[k]!.$1}  —  ${faDigits(_exportParts[k]!.$2)} عدد در خروجی'),
+          onChanged: (v) => setState(() => v == true ? _exportSel.add(k) : _exportSel.remove(k)),
+        ),
+      if (!d.sizes.computerPrint)
+        Text('چاپ دستی: فقط آستین خروجی می‌شود.', style: TextStyle(color: Ui.muted, fontSize: 12)),
+    ];
+  }
+
+  /// قطعه‌های انتخاب‌شده، هرکدام به تعداد خودش (جیب جدا از جلو بدن و فقط ناحیهٔ خودش)
+  List<ExportItem> _exportItems() {
+    final e = _engine;
+    final s = d.sizes;
+    final out = <ExportItem>[];
+    for (final k in _exportParts.keys) {
+      if (!_exportSel.contains(k)) continue;
+      final (name, count) = _exportParts[k]!;
+      CanvasLayout l;
+      ui.Rect? crop;
+      switch (k) {
+        case 'front':
+          l = _attach(e.front(d, withPendol: false));
+        case 'back':
+          l = _attach(e.back(d));
+        case 'sleeve':
+          l = _attach(e.stackSection(d.sleeve, 'آستین'));
+        case 'pants':
+          l = _attach(e.stackSection(d.pants, 'شلوار'));
+        case 'tak':
+          l = _attach(e.stackSection(d.tak, 'تک'));
+        default:
+          // جیب: فقط پندول روی بوم بدن ساخته می‌شود و ناحیهٔ خود جیب بریده می‌شود
+          l = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'جیب');
+          e.pendol(l, d);
+          l.finish();
+          l.erasures = [for (final x in d.erasures) if (x.canvas == 'جلو بدن' && x.layer.startsWith('pendol')) x];
+          final cx = s.bodyWidthCm / 2;
+          final bottom = s.bodyLengthCm - d.pendol.floorCm;
+          crop = ui.Rect.fromLTWH(cx - s.pocketWidthCm / 2, bottom - s.pocketLengthCm, s.pocketWidthCm, s.pocketLengthCm);
+      }
+      for (var i = 0; i < count; i++) {
+        out.add(ExportItem(name, l, crop: crop));
+      }
+    }
+    return out;
+  }
+
+  Future<void> _previewAndExport() async {
+    if (_assets?.printOutputFolder == null) {
+      showMessage(context, 'ابتدا پوشهٔ «خروجی چاپ» را در تنظیمات، پوشه‌های طراحی انتخاب کنید.', error: true);
+      return;
+    }
+    if (d.paperWidthCm <= 0) {
+      showMessage(context, 'عرض کاغذ رول را در مرحلهٔ بازبینی وارد کنید.', error: true);
+      return;
+    }
+    if (_exportSel.isEmpty) {
+      showMessage(context, 'حداقل یک قطعه را برای خروجی تیک بزنید.', error: true);
+      return;
+    }
+    await _ensurePngs();
+    final items = _exportItems();
+    if (!mounted) return;
+    final ok = await showExportPreview(context, items: items, paperWidthCm: d.paperWidthCm, assets: _assets!);
+    if (ok && mounted) await _approve(items);
+  }
+
+  Future<void> _approve(List<ExportItem> items) async {
     final folder = _assets?.printOutputFolder;
     if (folder == null) {
       showMessage(context, 'ابتدا پوشهٔ «خروجی چاپ» را در تنظیمات، پوشه‌های طراحی انتخاب کنید.', error: true);
@@ -1474,7 +1599,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
       progress.value = (0.01, 'بارگذاری تصاویر PNG');
       await _ensurePngs();
       path = await PrintExport.exportCombinedRoll(
-        layouts: _allLayouts(),
+        items: items,
         garmentCode: widget.garment.code,
         assets: _assets!,
         folder: folder,

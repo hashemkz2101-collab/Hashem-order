@@ -13,14 +13,57 @@ import 'layout_painter.dart';
 /// گزارش پیشرفت خروجی: [fraction] بین ۰ و ۱ و [stage] شرح مرحلهٔ جاری
 typedef ExportProgress = void Function(double fraction, String stage);
 
+/// یک قطعهٔ خروجی: یک بوم، یا بخشی از آن (برای جیب که فقط ناحیهٔ خودش بریده می‌شود)
+class ExportItem {
+  const ExportItem(this.name, this.layout, {this.crop});
+  final String name;
+  final CanvasLayout layout;
+
+  /// اگر null نباشد فقط همین ناحیه (به سانتی‌متر، در مختصات بوم) خروجی می‌شود
+  final ui.Rect? crop;
+
+  double get widthCm => crop?.width ?? layout.widthCm;
+  double get heightCm => crop?.height ?? layout.heightCm;
+}
+
+/// نتیجهٔ چیدمان قطعه‌ها روی کاغذ رول
+class RollArrangement {
+  RollArrangement(this.placed, this.widthCm, this.heightCm);
+  final List<(ExportItem, ui.Offset)> placed;
+  final double widthCm;
+  final double heightCm;
+}
+
 class PrintExport {
   /// چیدمان همهٔ بخش‌ها کنار هم در عرض کاغذ رول، با ۵ سانتی‌متر فاصله بین آن‌ها؛
   /// وقتی یک ردیف از عرض کاغذ پر شود، بخش بعدی به ردیف پایین‌تر می‌رود.
   /// خروجی یک فایل PNG واحد به طول رول است.
   static const double gapCm = 5;
 
+  /// چیدمان ساده: کنار هم تا جا هست، بعد ردیف بعدی (مثل شکستن خط در متن)
+  static RollArrangement arrange(List<ExportItem> items, double paperWidthCm) {
+    final parts = items.where((l) => !l.layout.isEmpty && l.widthCm > 0 && l.heightCm > 0).toList();
+    if (parts.isEmpty) throw Exception('هیچ بخش طراحی‌شده‌ای برای چاپ وجود ندارد.');
+    if (paperWidthCm <= 0) throw Exception('عرض کاغذ رول را وارد کنید.');
+    var x = 0.0, y = 0.0, rowH = 0.0;
+    double totalW = 0;
+    final placed = <(ExportItem, ui.Offset)>[];
+    for (final part in parts) {
+      if (x > 0 && x + part.widthCm > paperWidthCm) {
+        x = 0;
+        y += rowH + gapCm;
+        rowH = 0;
+      }
+      placed.add((part, ui.Offset(x, y)));
+      totalW = totalW > x + part.widthCm ? totalW : x + part.widthCm;
+      rowH = rowH > part.heightCm ? rowH : part.heightCm;
+      x += part.widthCm + gapCm;
+    }
+    return RollArrangement(placed, totalW < paperWidthCm ? totalW : paperWidthCm, y + rowH);
+  }
+
   static Future<String> exportCombinedRoll({
-    required Map<String, CanvasLayout> layouts,
+    required List<ExportItem> items,
     required String garmentCode,
     required AssetLibrary assets,
     required String folder,
@@ -28,35 +71,10 @@ class PrintExport {
     ExportProgress? onProgress,
   }) async {
     onProgress?.call(0.02, 'آماده‌سازی چیدمان');
-    final parts = layouts.values.where((l) => !l.isEmpty && l.widthCm > 0 && l.heightCm > 0).toList();
-    if (parts.isEmpty) throw Exception('هیچ بخش طراحی‌شده‌ای برای چاپ وجود ندارد.');
-    if (paperWidthCm <= 0) throw Exception('عرض کاغذ رول را وارد کنید.');
-
-    // چیدمان ساده: کنار هم تا جا هست، بعد ردیف بعدی (مثل چیدمان متن با شکستن خط)
-    var x = 0.0, y = 0.0, rowH = 0.0;
-    double totalW = 0, totalH = 0;
-    final placed = <(CanvasLayout, ui.Offset)>[];
-    for (final part in parts) {
-      if (x > 0 && x + part.widthCm > paperWidthCm) {
-        x = 0;
-        y += rowH + gapCm;
-        rowH = 0;
-      }
-      if (part.widthCm > paperWidthCm) {
-        // بخشی که از عرض کاغذ عریض‌تر است، خودش روی یک ردیف جدا می‌رود (نمی‌شکند)
-        if (x > 0) {
-          x = 0;
-          y += rowH + gapCm;
-          rowH = 0;
-        }
-      }
-      placed.add((part, ui.Offset(x, y)));
-      totalW = [totalW, x + part.widthCm].reduce((a, b) => a > b ? a : b);
-      rowH = [rowH, part.heightCm].reduce((a, b) => a > b ? a : b);
-      x += part.widthCm + gapCm;
-    }
-    totalH = y + rowH;
-    totalW = totalW < paperWidthCm ? totalW : paperWidthCm;
+    final arr = arrange(items, paperWidthCm);
+    final parts = [for (final (it, _) in arr.placed) it.layout];
+    final placed = arr.placed;
+    final totalH = arr.heightCm;
 
     // تصاویر کامل فقط برای ساخت همین خروجی بارگذاری می‌شوند
     final refs = <(AssetKind, String)>{
@@ -77,7 +95,7 @@ class PrintExport {
   }
 
   static Future<String> _render(
-    List<(CanvasLayout, ui.Offset)> placed,
+    List<(ExportItem, ui.Offset)> placed,
     AssetLibrary assets,
     double paperWidthCm,
     double totalH,
@@ -97,8 +115,13 @@ class PrintExport {
       await Future<void>.delayed(const Duration(milliseconds: 16));
       canvas.save();
       canvas.translate(offset.dx * pxPerCm, offset.dy * pxPerCm);
-      LayoutPainter(layout: part, assets: assets, scale: pxPerCm, forPrint: true)
-          .paint(canvas, ui.Size(part.widthCm * pxPerCm, part.heightCm * pxPerCm));
+      final crop = part.crop;
+      if (crop != null) {
+        canvas.clipRect(ui.Rect.fromLTWH(0, 0, crop.width * pxPerCm, crop.height * pxPerCm));
+        canvas.translate(-crop.left * pxPerCm, -crop.top * pxPerCm);
+      }
+      LayoutPainter(layout: part.layout, assets: assets, scale: pxPerCm, forPrint: true)
+          .paint(canvas, ui.Size(part.layout.widthCm * pxPerCm, part.layout.heightCm * pxPerCm));
       canvas.restore();
       done++;
     }
