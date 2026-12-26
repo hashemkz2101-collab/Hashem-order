@@ -1493,7 +1493,7 @@ class _DesignerScreenState extends State<DesignerScreen> {
     _changed(() {
       d.status = DesignStatus.approved;
       d.approvedAt = nowIso();
-      d.exportedFiles = [path];
+      d.exportedFiles = [path!];
     });
     await _save(quiet: true);
     if (mounted) showMessage(context, 'فایل چاپ رول ذخیره شد.');
