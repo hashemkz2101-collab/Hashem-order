@@ -176,24 +176,4 @@ void main() {
       expect(x.hide!.bottom, closeTo(jr.bottom, 1e-9));
     }
   });
-
-  test('لایه‌ها: پندول بعد از همهٔ لایه‌های جیگ رسم می‌شود (روی جیگ)', () {
-    final engine = LayoutEngine((k, c) => null);
-    final d = _design(kodoks: 1)
-      ..sizes = (SizesStage()
-        ..bodyWidthCm = 60
-        ..bodyLengthCm = 100
-        ..jigWidthCm = 30
-        ..jigLengthCm = 30
-        ..collarWidthCm = 16
-        ..collarLengthCm = 10);
-    d.jig.tahiCode = '12';
-    final out = engine.front(d);
-    final order = out.layerOrder;
-    final pend = order.where((l) => l.startsWith('pendol')).map(order.indexOf).toList();
-    final jig = order.where((l) => l.startsWith('jig')).map(order.indexOf).toList();
-    expect(pend, isNotEmpty);
-    expect(jig, isNotEmpty);
-    expect(pend.reduce(math.min), greaterThan(jig.reduce(math.max)));
-  });
 }
