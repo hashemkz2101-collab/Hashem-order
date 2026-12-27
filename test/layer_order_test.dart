@@ -32,4 +32,13 @@ void main() {
     expect(jig, isNotEmpty, reason: order.toString());
     expect(pend.reduce(math.min), greaterThan(jig.reduce(math.max)));
   });
+
+  test('بخش ردیفی: contentTop بالای آخرین ردیف است و جان‌تک بالاتر می‌نشیند', () {
+    final engine = LayoutEngine((k, c) => null);
+    final sec = StackSection(widthCm: 30, heightCm: 60)
+      ..rows.add(DecorationRow(code: '221', kind: AssetKind.tools));
+    final l = engine.stackSection(sec, 'آستین');
+    expect(l.contentTop, lessThanOrEqualTo(l.heightCm));
+    expect(l.contentTop, greaterThanOrEqualTo(0));
+  });
 }

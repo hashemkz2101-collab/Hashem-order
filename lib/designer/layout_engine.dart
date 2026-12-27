@@ -120,6 +120,9 @@ class CanvasLayout {
   final double widthCm;
   final double heightCm;
   final String title;
+
+  /// فقط برای بخش‌های ردیفی (آستین، شلوار، تک): y بالای آخرین ردیف ابزار؛ بالاتر از آن جای جان‌تک/ول است
+  double contentTop = 0;
   final List<Band> bands = [];
   final List<Sprite> sprites = [];
   final List<Fill> fills = [];
@@ -360,6 +363,7 @@ class LayoutEngine {
   CanvasLayout stackSection(StackSection s, String title) {
     final out = CanvasLayout(widthCm: s.widthCm, heightCm: s.heightCm, title: title);
     final top = stackRows(out, s.rows, left: 0, right: s.widthCm, bottom: s.heightCm);
+    out.contentTop = top;
     janTak(out, s.janTak, centerX: s.widthCm / 2, baseY: top);
     vol(out, s.vol, centerX: s.widthCm / 2, baseY: top);
     if (top < 0) out.warnings.add('ابزارها از بالای بوم بیرون زده‌اند.');

@@ -1504,10 +1504,13 @@ class _DesignerScreenState extends State<DesignerScreen> {
           l = _attach(e.back(d));
         case 'sleeve':
           l = _attach(e.stackSection(d.sleeve, 'آستین'));
+          crop = _stackCrop(l, d.sleeve);
         case 'pants':
           l = _attach(e.stackSection(d.pants, 'شلوار'));
+          crop = _stackCrop(l, d.pants);
         case 'tak':
           l = _attach(e.stackSection(d.tak, 'تک'));
+          crop = _stackCrop(l, d.tak);
         default:
           // جیب: فقط پندول روی بوم بدن ساخته می‌شود و ناحیهٔ خود جیب بریده می‌شود
           l = CanvasLayout(widthCm: s.bodyWidthCm, heightCm: s.bodyLengthCm, title: 'جیب');
@@ -1523,6 +1526,15 @@ class _DesignerScreenState extends State<DesignerScreen> {
       }
     }
     return out;
+  }
+
+  /// بخش بدون جان‌تک و ول: بالای ابزارها که خالی (سفید) است وارد خروجی نمی‌شود.
+  /// اگر جان‌تک یا ول فعال باشد، کل بوم می‌آید.
+  ui.Rect? _stackCrop(CanvasLayout l, StackSection s) {
+    if (s.janTak.enabled || s.vol.enabled) return null;
+    final top = l.contentTop;
+    if (top <= 0.01 || top >= l.heightCm - 0.5) return null;
+    return ui.Rect.fromLTWH(0, top, l.widthCm, l.heightCm - top);
   }
 
   Future<void> _previewAndExport() async {
