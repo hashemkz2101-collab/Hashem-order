@@ -77,7 +77,11 @@ class LicenseService extends ChangeNotifier {
   Future<void> init() async {
     _stored = _store.readLicense();
     _unreadable = _store.licenseFileExistsButUnreadable;
-    _clockData = _store.readClock();
+    // از نگارش ۲، hwm/usedGrace بخشی از همان رکورد لایسنس است (نه فایل جداگانه‌ای
+    // که با حذفش بشود «بالاترین زمان دیده‌شده» را پاک کرد)؛ فقط اگر رکوردی که همین
+    // الان خواندیم هنوز هیچ تاریخچه‌ای ندارد (مثلاً نگارش خیلی قدیمی بدون این فیلدها)
+    // از زمان صدور خودِ توکن شروع می‌کنیم.
+    _clockData = _stored?.clock ?? ClockData();
     await _loadToken();
     if (_clockData.hwm == 0 && _token != null) _clockData.hwm = _token!.iat;
     _recompute(initial: true);
@@ -140,7 +144,10 @@ class LicenseService extends ChangeNotifier {
   }
 
   void _persist() {
-    _store.writeClock(_clockData);
+    final s = _stored;
+    if (s == null) return; // بدون لایسنس ذخیره‌شده، چیزی برای پیوست‌کردن ساعت نیست
+    _stored = s.withClock(_clockData);
+    _store.writeLicense(_stored!);
     _persistedHwm = _clockData.hwm;
   }
 
@@ -223,16 +230,18 @@ class LicenseService extends ChangeNotifier {
       final mins = (skew / 60).round();
       return 'ساعت کامپیوتر با زمان سرور حدود $mins دقیقه اختلاف دارد. تاریخ و ساعت ویندوز را درست کنید و دوباره تلاش کنید.';
     }
-    if (!_store.writeLicense(StoredLicense.token(raw))) {
+    // کدهای مهلتِ قبلاً مصرف‌شده حتی بعد از فعال‌سازی/تمدید باید مسدود بمانند
+    final newClock = ClockData(hwm: n, lastSync: n, usedGrace: _clockData.usedGrace);
+    final newStored = StoredLicense.token(raw, clock: newClock);
+    if (!_store.writeLicense(newStored)) {
       return 'ذخیرهٔ لایسنس روی این کامپیوتر ممکن نشد (دسترسی پوشه را بررسی کنید).';
     }
-    _stored = StoredLicense.token(raw);
+    _stored = newStored;
     _unreadable = false;
     _token = t;
     // زمان سرور با ساعت سیستم هم‌خوان است؛ نقطهٔ مرجع بازنشانی می‌شود
-    _clockData.hwm = n;
-    _clockData.lastSync = n;
-    _persist();
+    _clockData = newClock;
+    _persistedHwm = n;
     _lockAt = null;
     info = const LicenseInfo(status: LicenseStatus.none);
     _recompute(initial: true);
@@ -262,14 +271,18 @@ class LicenseService extends ChangeNotifier {
     final cnt = (g.p['dn'] as num?)?.toInt() ?? 0;
     if (cnt < 1 || (unit != 'd' && unit != 'm')) return 'کد مهلت معتبر نیست.';
     final exp = unit == 'd' ? n + cnt * 86400 : JalaliCal.expiryFrom(n, cnt);
-    final sl = StoredLicense.grace(gid: gid, start: n, exp: exp, dev: dev);
+    final newClock = ClockData(
+      hwm: n > _clockData.hwm ? n : _clockData.hwm,
+      lastSync: _clockData.lastSync,
+      usedGrace: {..._clockData.usedGrace, gid},
+    );
+    final sl = StoredLicense.grace(gid: gid, start: n, exp: exp, dev: dev, clock: newClock);
     if (!_store.writeLicense(sl)) return 'ذخیرهٔ مهلت روی این کامپیوتر ممکن نشد.';
     _stored = sl;
     _token = null;
     _unreadable = false;
-    _clockData.usedGrace.add(gid);
-    if (n > _clockData.hwm) _clockData.hwm = n;
-    _persist();
+    _clockData = newClock;
+    _persistedHwm = newClock.hwm;
     _lockAt = null;
     _recompute(initial: true);
     notifyListeners();
