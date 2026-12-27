@@ -150,14 +150,38 @@ class LicenseStore {
     return out;
   }
 
-  /// نسخهٔ سالم با بیشینهٔ ساعت/کدهای مصرف‌شده از بین هر دو مسیر، به‌علاوهٔ مهاجرتِ
-  /// یک‌بارهٔ clock.bin قدیمی در صورت وجود (تا کاربران نسخهٔ قبلی چیزی از دست ندهند).
+  /// شناسهٔ یکتای «همان لایسنس»: برای توکن، خودِ متن امضاشده (هر تفاوتی یعنی توکن دیگری
+  /// است)؛ برای مهلت، شناسهٔ مهلت (gid). فقط رکوردهای با همین شناسه با هم ادغام می‌شوند؛
+  /// هرگز ساعت/usedGrace دو لایسنسِ متفاوت با هم ترکیب نمی‌شود.
+  static String _identity(StoredLicense s) => s.kind == 'token' ? 'tok:${s.token}' : 'grace:${s.gid}';
+
+  static StoredLicense _mergeSameIdentity(List<StoredLicense> group) {
+    var clock = group.first.clock;
+    for (final v in group.skip(1)) {
+      clock = clock.mergedWith(v.clock);
+    }
+    return group.first.withClock(clock);
+  }
+
+  /// نسخهٔ سالم با بیشینهٔ hwm/lastSync و اجتماع usedGrace از بین **همهٔ** نسخه‌های
+  /// سالم هر دو مسیر که همان لایسنس را حمل می‌کنند (نه فقط انتخاب یک رکورد برنده)،
+  /// به‌علاوهٔ مهاجرتِ یک‌بارهٔ clock.bin قدیمی در صورت وجود. اگر یک مسیر خراب/غایب
+  /// باشد، اطلاعات معتبر مسیر دیگر کامل حفظ می‌شود. اگر دو مسیر لایسنس‌های متفاوتی
+  /// داشته باشند (مثلاً یکی از قلم افتاده و نسخهٔ قدیمی‌تری مانده)، فقط لایسنسِ با
+  /// بیشینهٔ hwm برنده می‌شود و ساعتش با لایسنس دیگر ترکیب نمی‌شود.
   /// null = هیچ‌جا ذخیره نشده یا خراب است.
   StoredLicense? readLicense() {
     final all = _allReadable();
     if (all.isEmpty) return null;
-    var best = all.first;
-    for (final v in all.skip(1)) {
+
+    final groups = <String, List<StoredLicense>>{};
+    for (final v in all) {
+      groups.putIfAbsent(_identity(v), () => []).add(v);
+    }
+    final merged = [for (final g in groups.values) _mergeSameIdentity(g)];
+
+    var best = merged.first;
+    for (final v in merged.skip(1)) {
       if (v.clock.hwm > best.clock.hwm) best = v;
     }
     final legacy = _legacyClock();

@@ -108,6 +108,64 @@ void main() {
       expect(store.licenseFileExistsButUnreadable, false);
     });
 
+    test('بیشینهٔ hwm بین دو فایل v2 با همان هویت لایسنس', () {
+      _writeRaw(dir1, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 300)).toJson());
+      _writeRaw(dir2, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 900)).toJson());
+      final store = LicenseStore(dirs: [dir1, dir2]);
+      expect(store.readLicense()!.clock.hwm, 900);
+    });
+
+    test('بیشینهٔ lastSync بین دو فایل v2 با همان هویت لایسنس', () {
+      _writeRaw(dir1, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 500, lastSync: 100)).toJson());
+      _writeRaw(dir2, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 500, lastSync: 777)).toJson());
+      final store = LicenseStore(dirs: [dir1, dir2]);
+      expect(store.readLicense()!.clock.lastSync, 777);
+    });
+
+    test('اجتماع usedGrace وقتی هر فایل شناسه‌های متفاوتی دارد', () {
+      _writeRaw(dir1, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 500, usedGrace: {'g-1', 'g-2'})).toJson());
+      _writeRaw(dir2, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 500, usedGrace: {'g-2', 'g-3'})).toJson());
+      final store = LicenseStore(dirs: [dir1, dir2]);
+      // هیچ شناسهٔ مصرف‌شده‌ای از هیچ مسیر نباید حذف شود
+      expect(store.readLicense()!.clock.usedGrace, {'g-1', 'g-2', 'g-3'});
+    });
+
+    test('اجرای مجدد (idempotent) چیزی را از دست نمی‌دهد', () {
+      final store = LicenseStore(dirs: [dir1, dir2]);
+      _writeRaw(dir1, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 300, usedGrace: {'g-1'})).toJson());
+      _writeRaw(dir2, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 900, usedGrace: {'g-2'})).toJson());
+
+      final r1 = store.readLicense()!;
+      expect(r1.clock.hwm, 900);
+      expect(r1.clock.usedGrace, {'g-1', 'g-2'});
+
+      // همان چیزی که سرویس در عمل انجام می‌دهد: نتیجهٔ ادغام را دوباره می‌نویسد
+      store.writeLicense(r1);
+      final r2 = store.readLicense()!;
+      expect(r2.clock.hwm, 900);
+      expect(r2.clock.usedGrace, {'g-1', 'g-2'});
+
+      // یک بار دیگر، بدون هیچ نوشتن جدیدی: نتیجه باید عیناً پایدار بماند
+      final r3 = store.readLicense()!;
+      expect(r3.clock.hwm, r2.clock.hwm);
+      expect(r3.clock.usedGrace, r2.clock.usedGrace);
+    });
+
+    test('خرابی یکی از دو فایل v2، اطلاعات معتبر مسیر دیگر را حذف نمی‌کند', () {
+      final store = LicenseStore(dirs: [dir1, dir2]);
+      _writeRaw(dir1, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 4000, usedGrace: {'g-1'})).toJson());
+      _writeRaw(dir2, 'license.bin', StoredLicense.token('tok-x', clock: ClockData(hwm: 4000, usedGrace: {'g-1'})).toJson());
+
+      // خرابی واقعی: بایت‌های تصادفی به‌جای بلاک DPAPI معتبر (نه فقط حذف فایل)
+      _f(dir2, 'license.bin').writeAsBytesSync([1, 2, 3, 4, 5]);
+
+      final r = store.readLicense();
+      expect(r, isNotNull);
+      expect(r!.token, 'tok-x');
+      expect(r.clock.hwm, 4000);
+      expect(r.clock.usedGrace, {'g-1'});
+    });
+
     test('مهلت (grace) هم clock خودش را حمل می‌کند', () {
       final store = LicenseStore(dirs: [dir1]);
       final clock = ClockData(hwm: 42, usedGrace: {'g-1'});
